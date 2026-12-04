@@ -1,27 +1,65 @@
 # SolidCraft material library
-newmtl Keel
+newmtl Load_bearing_keel
 Kd 0.216 0.278 0.341
-newmtl Bridge
+newmtl Fore_bridge
 Kd 0.459 0.541 0.612
 newmtl Bridge_glazing
 Kd 0.529 0.910 0.898
-newmtl Cargo__1__1
+newmtl Aft_engineering
+Kd 0.459 0.541 0.612
+newmtl Container_spine__1
+Kd 0.459 0.541 0.612
+newmtl Cargo_block__1_0
 Kd 0.937 0.718 0.416
-newmtl Tie_rail__1__1
+newmtl Clamp_beam__1_0
 Kd 0.459 0.541 0.612
-newmtl Cargo__1_1
+newmtl Cargo_block__1_1
 Kd 0.937 0.718 0.416
-newmtl Tie_rail__1_1
+newmtl Clamp_beam__1_1
 Kd 0.459 0.541 0.612
-newmtl Drive__1
-Kd 0.459 0.541 0.612
-newmtl Cargo_1__1
+newmtl Cargo_block__1_2
 Kd 0.937 0.718 0.416
-newmtl Tie_rail_1__1
+newmtl Clamp_beam__1_2
 Kd 0.459 0.541 0.612
-newmtl Cargo_1_1
+newmtl Cargo_block__1_3
 Kd 0.937 0.718 0.416
-newmtl Tie_rail_1_1
+newmtl Clamp_beam__1_3
 Kd 0.459 0.541 0.612
-newmtl Drive_1
+newmtl Cargo_block__1_4
+Kd 0.937 0.718 0.416
+newmtl Clamp_beam__1_4
 Kd 0.459 0.541 0.612
+newmtl Main_drive__1
+Kd 0.216 0.278 0.341
+newmtl Drive_glazing__1
+Kd 0.529 0.910 0.898
+newmtl Landing_lamps__1
+Kd 0.529 0.910 0.898
+newmtl Container_spine_1
+Kd 0.459 0.541 0.612
+newmtl Cargo_block_1_0
+Kd 0.937 0.718 0.416
+newmtl Clamp_beam_1_0
+Kd 0.459 0.541 0.612
+newmtl Cargo_block_1_1
+Kd 0.937 0.718 0.416
+newmtl Clamp_beam_1_1
+Kd 0.459 0.541 0.612
+newmtl Cargo_block_1_2
+Kd 0.937 0.718 0.416
+newmtl Clamp_beam_1_2
+Kd 0.459 0.541 0.612
+newmtl Cargo_block_1_3
+Kd 0.937 0.718 0.416
+newmtl Clamp_beam_1_3
+Kd 0.459 0.541 0.612
+newmtl Cargo_block_1_4
+Kd 0.937 0.718 0.416
+newmtl Clamp_beam_1_4
+Kd 0.459 0.541 0.612
+newmtl Main_drive_1
+Kd 0.216 0.278 0.341
+newmtl Drive_glazing_1
+Kd 0.529 0.910 0.898
+newmtl Landing_lamps_1
+Kd 0.529 0.910 0.898

@@ -27,8 +27,9 @@ Use the text label and shape alongside the color. An amber diamond identifies na
 | --- | --- | --- |
 | Kestrel courier cutter | Long central prow, swept deck, two cyan drives | [Solid Craft source](../art/models/cutter.sc) · [render](../art/models/cutter.png) |
 | Ash Fleet raider | Rust-colored split prongs and compact armor | [Solid Craft source](../art/models/raider.sc) · [render](../art/models/raider.png) |
-| Orel’s hauler | Four rectangular cargo blocks around a center keel | [Solid Craft source](../art/models/barge.sc) · [render](../art/models/barge.png) |
-| Breakwater berth | Thick docking collar, asymmetric pylon, paired approach lamps | [Solid Craft source](../art/models/station.sc) · [render](../art/models/station.png) |
+| Orel’s freighter | Five paired cargo blocks along a long keel, with a bridge and twin drives | [Solid Craft source](../art/models/barge.sc) · [render](../art/models/barge.png) |
+| Breakwater approach berth | A local docking collar with paired approach lights at the end of a service pier | [Solid Craft source](../art/models/station.sc) · [render](../art/models/station.png) |
+| Breakwater station | A transfer hub flanked by stacked freight terminals and long habitat galleries | [Solid Craft source](../art/models/station_core.sc) · [render](../art/models/station_core.png) |
 | Recorder canister | Dark box, twin amber clamps, cyan transponder | [Solid Craft source](../art/models/cache.sc) · [render](../art/models/cache.png) |
 | Survey beacon | Open survey ring, amber guide lights, raised cyan transmitter | [Solid Craft source](../art/models/beacon.sc) · [render](../art/models/beacon.png) |
 | Pulse Repeater | Compact receiver and amber muzzle collar | [Solid Craft source](../art/models/pulse.sc) · [render](../art/models/pulse.png) |
@@ -39,11 +40,15 @@ Use the text label and shape alongside the color. An amber diamond identifies na
 
 Author all physical models in Solid Craft. Face the bow toward CAD +Y and use CAD +Z as up. Keep trim accents large enough to hold their shape at distance. Keep rough painted steel, dark engine housings, and small contrasting lights as the starting material vocabulary. The OBJ/MTL exports supply geometry and surface colors.
 
+The Cutter is about 59 m long. Orel’s freighter is about 520 m long and 167 m wide, with five pairs of cargo blocks for a repeatable size reference. Breakwater is about 3.9 km wide. Its exterior freight bays and stacked habitat galleries give the station a visible scale above the docking collar.
+
 The chase camera follows the courier’s local flight orientation while easing its position. The hull banks separately, and the space background rotates with the camera through climbs, dives, and inverted flight. The renderer projects, clips, lights, and depth-tests the exported meshes each frame. Directional lighting gives the hull plates depth during turns. The berth uses the same geometry in a fixed three-quarter perspective. The sky, interface textures, and bitmap glyphs composite over or behind the mesh layer as appropriate.
 
 ## Flight interface
 
 - Use 10/30/60 as a rough composition target. The Cutter and sight anchor the foreground. Local ships, stations, and obstacles provide midground context. Leave most of the view to the distant planet, moon, and starfield. Keep distant surfaces muted so they support scale and preserve contact readability.
+- On the Breakwater approach, the Cutter is the foreground reference, the illuminated collar and pier are the midground, and the station’s main structure and surrounding space fill the distance. Docking range is measured to the approach berth. The main hull sits roughly 2 km behind it.
+- Use the chase lens for local mesh and HUD projection. Target brackets grow as contacts approach, with a minimum size for distant contacts. The HUD reports range from the Cutter. The planet and moon hold their angular size and position against the stars as the Cutter travels within the sector, and respond to camera rotation.
 - Reserve the central field for steering, target acquisition, and fire. The sight moves with the left stick and the chase camera follows the courier. A separate cyan hexagon marks where to aim for a tracked target’s lead.
 - Place the current objective in the upper-left strip. Use the lower-left strip for radio lines and control hints. Keep hull, shield, boost, weapon power, and speed together in the lower-right status panel. Stack the hardpoint list above it so arming state and missile rounds can be read without looking through the sight.
 - Put optional radar on Circle. It uses concentric rings, a center arrow, and distinct contact pips. The flight marker remains readable when radar is closed.
@@ -52,7 +57,9 @@ The chase camera follows the courier’s local flight orientation while easing i
 
 ## Docked interface
 
-Use a dealer list on the left and the ship and its hardpoints on the right. D-pad Left and Right change panels. Up and Down move the focus bar within a panel. Dealer rows distinguish prices, gear in the hold, and mounted gear. Keep the selected hardpoint highlighted while shopping so the player can see where a compatible weapon will go. The Cutter preview shows the current loadout and renders the highlighted weapon separately for inspection. Show the mount class beside its name and leave feedback beneath the dealer list.
+The station directory gives the Outfitter, Cargo & Supplies, and Flight Operations their own entries. The Outfitter handles weapons, mounts, shields, and drives. Cargo & Supplies shows the hold and rack capacities and handles salvage and consumables. Flight Operations shows the briefing, launch controls, and recorder report requirements.
+
+Both shops keep inventory on the left, the transaction in the middle, and dealer stock on the right. D-pad Left and Right change panels, and Up and Down move within the lists. Cross selects a hardpoint or opens a transaction, then confirms the action in the middle. The Outfitter previews the fitted Cutter and the highlighted weapon. Shop transactions show the credit change, resulting balance, and any compatibility or capacity limits.
 
 ## Art acceptance
 

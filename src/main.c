@@ -1,5 +1,6 @@
 #include "game.h"
 #include "checkpoint.h"
+#include "title.h"
 #include "mesh.h"
 #include "cutscene_view.h"
 #ifdef BRINK_VITA_QA
@@ -15,9 +16,16 @@
 #ifdef BRINK_VITA
 #include <psp2/ctrl.h>
 #include <psp2/io/stat.h>
+#include <psp2/power.h>
 #endif
 
 enum { WIDTH=960, HEIGHT=544, AIM_X=480, AIM_Y=248, FPS=60, MAX_TEXTURES=80 };
+enum { WEAPON_HUD_X=651, WEAPON_HUD_Y=296 };
+#ifdef BRINK_VITA
+enum { FLIGHT_WIDTH=450, FLIGHT_HEIGHT=255 };
+#else
+enum { FLIGHT_WIDTH=SCENE_WIDTH, FLIGHT_HEIGHT=SCENE_HEIGHT };
+#endif
 
 typedef struct {
     char name[24];
@@ -26,12 +34,14 @@ typedef struct {
 typedef struct {
     SDL_Renderer *renderer;
     SDL_Texture *mesh_layer;
+    SDL_Texture *flight_layer;
     MeshScene *scene;
     Texture textures[MAX_TEXTURES];
     unsigned count;
 } View;
 typedef struct { int x,y; float depth; } Point;
 
+static const Lens flight_lens={AIM_X/2.0f,AIM_Y/2.0f,235,0,0,SCENE_WIDTH,SCENE_HEIGHT};
 static const SDL_Color paper={232,237,242,255}, muted={166,187,203,255},
                        ice={135,232,229,255}, amber={239,183,106,255}, red={250,143,131,255};
 
@@ -105,15 +115,19 @@ static void meter(const View *v, int x, int y, float amount, const char *color) 
 static Point project(Camera c, Vec pos) {
     Vec delta=sub(pos,c.origin);
     float z=dot(delta,c.forward);
-    float d=fmaxf(z,15);
-    return (Point){AIM_X+(int)clamp(dot(delta,c.right)*470/d,-8000,8000),
-                   AIM_Y-(int)clamp(dot(delta,c.up)*470/d,-8000,8000),z};
+    float magnification=2*flight_lens.focal/fmaxf(z,15);
+    return (Point){AIM_X+(int)clamp(dot(delta,c.right)*magnification,-8000,8000),
+                   AIM_Y-(int)clamp(dot(delta,c.up)*magnification,-8000,8000),z};
 }
 
-static void present_mesh_layer(const View *v) {
-    SDL_UpdateTexture(v->mesh_layer,NULL,mesh_pixels(v->scene),
+static float projected_span(float width,float depth) {
+    return width*2*flight_lens.focal/fmaxf(depth,15);
+}
+
+static void present_mesh_layer(const View *v,SDL_Texture *layer) {
+    SDL_UpdateTexture(layer,NULL,mesh_pixels(v->scene),
                       SCENE_WIDTH*(int)sizeof(uint32_t));
-    SDL_RenderCopy(v->renderer,v->mesh_layer,NULL,NULL);
+    SDL_RenderCopy(v->renderer,layer,NULL,NULL);
 }
 
 static void fire_effects(const View *v,const Game *g,Camera camera) {
@@ -128,51 +142,53 @@ static void fire_effects(const View *v,const Game *g,Camera camera) {
         int dx=tip.x-tail.x,dy=tip.y-tail.y;
         int span=(int)clamp(hypotf(dx,dy),6,46);
         float angle=atan2f(dy,dx)*57.29578f;
-        int width=bolt->guidance ? 9 : 5;
+        int width=(int)clamp(projected_span(bolt->guidance ? 7 : 4,tip.depth),2,12);
         SDL_Rect rect={(tip.x+tail.x-span)/2,(tip.y+tail.y-width)/2,span,width};
         SDL_RenderCopyEx(v->renderer,streak,NULL,&rect,angle,NULL,SDL_FLIP_NONE);
     }
     if (g->trace_time>0) {
         Point p=project(camera,g->trace);
-        if (p.depth>0) blit(v,"flash",p.x-15,p.y-15,30,30);
+        if (p.depth>=8) {
+            int size=(int)clamp(projected_span(17,p.depth),8,56);
+            blit(v,"flash",p.x-size/2,p.y-size/2,size,size);
+        }
     }
 }
 
+static MeshId enemy_model(int id) { return id==0 ? CUTTER_MESH : RAIDER_MESH; }
+static float enemy_scale(int id) { return id==0 ? DRONE_SCALE : RAIDER_SCALE; }
+
 static void world(const View *v, const Game *g, Camera c, Vec aim) {
-    const Lens lens={AIM_X/2.0f,AIM_Y/2.0f,235,0,0,SCENE_WIDTH,SCENE_HEIGHT};
-    mesh_scene_clear(v->scene);
-    mesh_draw_sky(v->scene,c,lens);
+    // Scale all lens coordinates together. The display and HUD keep their original projection.
+    const float ratio=(float)FLIGHT_WIDTH/SCENE_WIDTH;
+    const Lens lens={flight_lens.x*ratio,flight_lens.y*ratio,flight_lens.focal*ratio,
+                     0,0,FLIGHT_WIDTH,FLIGHT_HEIGHT};
+    mesh_begin_flight(v->scene,c,lens);
     mesh_draw_distant_sector(v->scene,c,lens);
-    mesh_draw(v->scene,STATION_MESH,c,lens,g->station,0,0,0,1.05f);
+    mesh_draw_breakwater(v->scene,c,lens,g->station);
     mesh_draw(v->scene,BEACON_MESH,c,lens,g->beacon,0,0,0,.8f);
-    if (g->stage>=DEFEND) {
-        float heading=atan2f(g->barge_course.x,g->barge_course.z);
-        mesh_draw(v->scene,BARGE_MESH,c,lens,g->barge,heading,0,0,1.12f);
-    }
+    if ((g->stage==BEACON && g->route_leg>0) ||
+        (g->stage==RETURN && g->route_leg<CHAPTER_DOCK_LEG))
+        mesh_draw(v->scene,BEACON_MESH,c,lens,chapter_waypoint(g).position,.65f,.18f,0,6);
+    if (g->stage>=DEFEND)
+        mesh_draw_attitude(v->scene,BARGE_MESH,c,lens,g->barge,freighter_attitude(g),0,1);
     if (g->stage==RECOVER)
         mesh_draw(v->scene,CACHE_MESH,c,lens,g->cargo,.52f,.18f,.15f,1);
     for (int i=0;i<ENEMY_COUNT;i++) if (g->enemies[i].alive) {
         const Enemy *e=&g->enemies[i];
-        mesh_draw(v->scene,i ? RAIDER_MESH : CUTTER_MESH,c,lens,e->position,
-                  e->yaw,e->pitch,0,.83f);
+        mesh_draw(v->scene,enemy_model(i),c,lens,e->position,e->yaw,e->pitch,0,enemy_scale(i));
     }
     mesh_draw_cutter(v->scene,c,lens,g,CUTTER_SCALE,aim);
-    present_mesh_layer(v);
+    present_mesh_layer(v,v->flight_layer);
     fire_effects(v,g,c);
 }
 
-static void ship_preview(const View *v,const Game *g) {
+static void ship_preview(const View *v,const Game *g,ItemId inspected) {
     const Camera viewer={.origin={0,93,-151},.forward=forward(0,-.54f),
                          .right={1,0,0},.up=up_axis(0,-.54f)};
-    ItemId inspected=EMPTY;
-    if (g->screen==BERTH) {
-        if (g->hardpoint_panel) inspected=mounted_gun(g,g->gun_focus);
-        else if (g->focus==3) inspected=NEEDLE;
-        else if (g->focus==7) inspected=KITE;
-    }
     MeshId preview_mesh=weapon_mesh(inspected);
     bool show_part=preview_mesh!=MESH_COUNT;
-    const Lens display={show_part ? 333 : 368,80,164,273,33,460,125};
+    const Lens display={show_part ? 210 : 240,107,134,168,75,312,157};
     Game ship=*g;
     ship.position=vec(0,0,0);
     ship.attitude=attitude_at(.62f,-.08f);
@@ -180,28 +196,29 @@ static void ship_preview(const View *v,const Game *g) {
     mesh_scene_clear(v->scene);
     mesh_draw_cutter(v->scene,viewer,display,&ship,1,scale(ship.attitude.forward,420));
     if (show_part) {
-        const Lens part={419,79,265,388,37,464,112};
+        const Lens part={275,106,199,244,77,312,148};
         mesh_draw(v->scene,preview_mesh,viewer,part,vec(0,0,0),2.25f,-.10f,0,1);
     }
-    present_mesh_layer(v);
-    if (show_part) {
-        const char *label=inspected==PULSE ? "PULSE" : inspected==NEEDLE ? "NEEDLE" : "KITE";
-        text_at(v,838-(int)strlen(label)*4,213,label,8,amber);
-    }
+    present_mesh_layer(v,v->mesh_layer);
 }
 
-static void indicate(const View *v, Camera c, Vec pilot, Vec location, const char *symbol, const char *label) {
-    Point p=project(c,location);
-    int range=(int) fminf(99999,length(sub(location,pilot)));
+static void indicate(const View *v,Camera c,Vec pilot,Vec location,Point p,
+                     const char *symbol,const char *label,int size) {
+    float range=length(sub(location,pilot));
     char distance[32];
-    snprintf(distance,sizeof(distance),"%s %dm",label,range);
+    if (range>=1000) snprintf(distance,sizeof(distance),"%s %.1f km",label,range/1000);
+    else snprintf(distance,sizeof(distance),"%s %dm",label,(int)range);
     if (p.depth>0 && p.x>=82 && p.x<=878 && p.y>=120 && p.y<=385) {
-        int size=!strcmp(symbol,"mark") ? 33 : 53;
         blit(v,symbol,p.x-size/2,p.y-size/2,size,size);
         if (!strcmp(symbol,"lock"))
             text_at(v,p.x-size/2,p.y<143?p.y+size/2:p.y-size/2-23,distance,9,paper);
-        else
-            text_at(v,p.x+size/2+5,p.y-15,distance,9,paper);
+        else {
+            int x=p.x+size/2+5,y=p.y-15;
+            int width=(int)strlen(distance)*9;
+            if (x+width>WIDTH-12 || (y+18>WEAPON_HUD_Y && x+width>WEAPON_HUD_X))
+                x=p.x-size/2-5-width;
+            text_at(v,x,y,distance,9,paper);
+        }
         return;
     }
     Vec rel=sub(location,c.origin);
@@ -214,13 +231,6 @@ static void indicate(const View *v, Camera c, Vec pilot, Vec location, const cha
     text_at(v,px-(int)strlen(distance)*4,py+18,distance,9,amber);
 }
 
-static Vec waypoint(const Game *g) {
-    if (g->stage==DEFEND) return g->barge;
-    if (g->stage==RECOVER) return g->cargo;
-    if (g->stage==RETURN) return g->station;
-    return g->beacon;
-}
-
 static void radar_pip(const View *v, Camera c, Vec pos, const char *icon) {
     Vec d=sub(pos,c.origin);
     float x=dot(d,c.right), y=-dot(d,c.forward);
@@ -228,11 +238,25 @@ static void radar_pip(const View *v, Camera c, Vec pos, const char *icon) {
     blit(v,icon,866+(int)(x*factor)-4,159+(int)(y*factor)-4,9,9);
 }
 
-static const char *flight_hints(Stage stage) {
+static const char *flight_hints(const Game *g,Waypoint waypoint) {
+    Stage stage=g->stage;
     if (stage==CONTROLS) return "LEFT STICK  steer the sight    D-PAD UP  throttle    L  boost";
     if (stage==TRACK || stage==DEFEND) return "CROSS  track    R  fire at lead    RIGHT STICK  strafe";
     if (stage==RECOVER) return "D-PAD DOWN  lower throttle    TRIANGLE  brake    CROSS  recover";
-    if (stage==RETURN) return "D-PAD DOWN  lower throttle    TRIANGLE  brake    CROSS  dock";
+    if (stage==RETURN && g->route_leg==CHAPTER_DOCK_LEG)
+        return "D-PAD DOWN  lower throttle    TRIANGLE  brake    CROSS  dock";
+    if (stage==BEACON && g->route_leg==0)
+        return "D-PAD UP/DOWN  throttle    L  boost    TRIANGLE  brake";
+    if (stage==BEACON || stage==RETURN) {
+        float distance=length(sub(waypoint.position,g->position));
+        if (waypoint.speed_limit>0 && distance<5500) {
+            if (g->cruising || g->cruise_charge>0) return "SELECT  exit cruise    TRIANGLE  brake";
+            if (stage==BEACON) return "D-PAD DOWN  throttle    TRIANGLE  brake    ENTER RANGE UNDER 65 M/S";
+            return "D-PAD DOWN  throttle    TRIANGLE  brake    ENTER PORT UNDER 95 M/S";
+        }
+        return g->cruising || g->cruise_charge>0 ? "SELECT  exit cruise    FOLLOW AMBER WAYPOINTS" :
+               "SELECT  cruise    L  boost    D-PAD UP/DOWN  throttle";
+    }
     return "LEFT STICK  steer    D-PAD  throttle    TRIANGLE  brake";
 }
 
@@ -242,7 +266,7 @@ static const char *mount_name(int mount) {
 }
 
 static void weapon_readout(const View *v,const Game *g) {
-    blit(v,"status",651,296,288,116);
+    blit(v,"status",WEAPON_HUD_X,WEAPON_HUD_Y,288,116);
     text_at(v,666,299,g->weapon_panel ? "CROSS  TOGGLE   CIRCLE  CLOSE" : "L+CIRCLE  WEAPONS",9,ice);
     for (int mount=0;mount<GUN_COUNT;mount++) {
         int y=321+mount*20;
@@ -266,6 +290,7 @@ static void weapon_readout(const View *v,const Game *g) {
 static void flight(const View *v, const Game *g) {
     Camera c=flight_camera(g);
     WeaponAim aim=weapon_aim(g);
+    Waypoint nav=chapter_waypoint(g);
     world(v,g,c,aim.point);
     Point cursor=project(c,aim.point);
     blit(v,"aim",cursor.x-22,cursor.y-22,45,45);
@@ -275,17 +300,17 @@ static void flight(const View *v, const Game *g) {
             blit(v,"lead",pip.x-11,pip.y-11,22,22);
     }
     if (g->stage!=TRACK && (g->stage!=DEFEND || g->target<0)) {
-        const char *label=g->stage==RETURN ? "BERTH" : g->stage==RECOVER ? "RECORDER" :
-                          g->stage==DEFEND ? "HAULER" : "BEACON";
-        indicate(v,c,g->position,waypoint(g),"mark",label);
+        indicate(v,c,g->position,nav.position,project(c,nav.position),"mark",nav.label,33);
     }
     for (int i=0;i<ENEMY_COUNT;i++) if (g->enemies[i].alive) {
         Point p=project(c,g->enemies[i].position);
+        float radius=mesh_radius(v->scene,enemy_model(i))*enemy_scale(i);
+        int size=(int)clamp(projected_span(2*radius,p.depth)+12,30,180);
         if (i==g->target || (g->target<0 && (i==0 || i==1 || !g->enemies[1].alive)))
-            indicate(v,c,g->position,g->enemies[i].position,i==g->target ? "lock" : "contact",
-                     i==0 ? "DRONE" : "RAIDER");
+            indicate(v,c,g->position,g->enemies[i].position,p,i==g->target ? "lock" : "contact",
+                     i==0 ? "DRONE" : "RAIDER",size);
         else if (p.depth>0 && p.x>40 && p.x<920 && p.y>110 && p.y<410)
-            blit(v,"contact",p.x-18,p.y-18,36,36);
+            blit(v,"contact",p.x-size/2,p.y-size/2,size,size);
     }
 
     char info[96];
@@ -317,85 +342,264 @@ static void flight(const View *v, const Game *g) {
         blit(v,"radar",791,78,150,150);
         text_at(v,805,83,"LOCAL RADAR",9,ice);
         blit(v,"grid",809,102,114,114);
-        radar_pip(v,radar,waypoint(g),"pip_nav");
+        radar_pip(v,radar,nav.position,"pip_nav");
         if (g->stage>=DEFEND) radar_pip(v,radar,g->barge,"pip_friend");
         for (int i=0;i<ENEMY_COUNT;i++)
             if (g->enemies[i].alive) radar_pip(v,radar,g->enemies[i].position,"pip_enemy");
     }
     if (g->stage==DEFEND) {
-        snprintf(info,sizeof(info),"HAULER HULL  %.0f%%",g->escort_health);
+        snprintf(info,sizeof(info),"PLOVER HULL  %.0f%%",g->escort_health);
         text_at(v,37,106,info,10,g->escort_health>35 ? ice : red);
     }
     if (g->notice_time>0) {
         blit(v,"radio",18,416,595,57);
         text_at(v,35,425,g->notice,9,paper);
+    } else {
+        const RadioCue *cue=radio_cue(&g->radio);
+        if (cue) {
+            blit(v,"radio",18,416,595,57);
+            text_at(v,35,419,cue->speaker,9,amber);
+            text_at(v,35,443,cue->line,9,paper);
+        }
     }
-    text_at(v,35,498,flight_hints(g->stage),9,ice);
+    text_at(v,35,498,flight_hints(g,nav),9,ice);
 }
 
-static void berth(const View *v, const Game *g) {
-    blit(v,"tray",18,19,486,478);
-    blit(v,"details",529,19,410,478);
-    blit(v,"title",38,29,380,50);
-    text_at(v,39,85,g->hardpoint_panel ? "DEALER" : "DEALER  /  SELECTED",10,amber);
-    char info[64];
-    for (int row=0;row<MENU_COUNT;row++) {
-        int y=112+row*31;
-        blit(v,!g->hardpoint_panel && g->focus==row ? "focus" : "row",39,y,442,29);
-        text_at(v,54,y+5,menu_label(g,row),10,paper);
-        if ((row>=3 && row<=5) || row==7) {
-            ItemId id=row==7 ? KITE : row==3 ? NEEDLE : row==4 ? FIELD_SHIELD : COURIER_DRIVE;
-            if ((id==NEEDLE || id==KITE) && (g->owned&(1u<<id)))
-                snprintf(info,sizeof(info),"%s",spare_guns(g,id) ? "IN HOLD" : "MOUNTED");
-            else if (g->loadout[items[id].slot]==id) snprintf(info,sizeof(info),"FITTED");
-            else if (g->owned&(1u<<id)) snprintf(info,sizeof(info),"OWNED");
-            else snprintf(info,sizeof(info),"%d cr",items[id].price);
-        } else if (row==8) snprintf(info,sizeof(info),"12 cr");
-        else if (row==6) snprintf(info,sizeof(info),"25 cr");
-        else if (row==2) snprintf(info,sizeof(info),"20 cr");
-        else if (row==1) snprintf(info,sizeof(info),"+110 cr");
-        else info[0]=0;
-        text_at(v,465-(int)strlen(info)*10,y+5,info,10,amber);
+static const char *gun_short(ItemId id) {
+    switch (id) {
+        case PULSE: return "PULSE";
+        case NEEDLE: return "NEEDLE";
+        case KITE: return "KITE";
+        default: return "EMPTY";
     }
-    ItemId selected=g->focus==7 ? KITE : NEEDLE;
-    const char *dealer_action=g->focus==3 || g->focus==7 ?
-        (g->owned&(1u<<selected) ? "CROSS  fit     SQUARE  sell spare" : "CROSS  buy for the hold") :
-        g->focus==4 || g->focus==5 ? "CROSS  fit     SQUARE  fit stock" : "CROSS  select";
-    text_at(v,39,401,dealer_action,9,ice);
-    if (g->focus==3 || g->focus==7) {
-        const Item *spec=&items[selected];
-        if (selected==KITE)
-            snprintf(info,sizeof(info),"CLASS %u  GUIDED  %.0f m  R+SQUARE",spec->grade,spec->range);
-        else
-            snprintf(info,sizeof(info),"CLASS %u  %.0f DMG  %.0f m  %.0f PWR",
-                     spec->grade,spec->power,spec->range,spec->charge);
-        text_at(v,39,425,info,9,amber);
-    }
-    if (g->notice_time>0) text_at(v,39,457,g->notice,8,paper);
-    else if (g->stage==OUTFIT) text_at(v,39,457,"Sell the seal, fit an upgrade, then file.",9,muted);
+}
 
-    text_at(v,550,37,"KESTREL COURIER CUTTER",11,ice);
-    ship_preview(v,g);
-    snprintf(info,sizeof(info),"CREDITS   %d cr",g->credits);
-    text_at(v,550,255,info,10,amber);
-    snprintf(info,sizeof(info),"CELLS %d   BATT %d   KITE %d   SEAL %d",g->cells,g->batteries,g->rounds,g->salvage);
-    text_at(v,550,278,info,9,paper);
-    text_at(v,550,300,g->hardpoint_panel ? "HARDPOINTS  /  SELECTED" : "HARDPOINTS",9,ice);
-    for (int mount=0;mount<GUN_COUNT;mount++) {
-        int y=321+mount*26;
-        ItemId id=mounted_gun(g,mount);
-        if (mount==g->gun_focus) blit(v,g->hardpoint_panel ? "focus" : "row",546,y-2,378,22);
-        snprintf(info,sizeof(info),"%s C%u   %s",mount_name(mount),hardpoint_class(mount),
-                 id==EMPTY ? "EMPTY" : items[id].name);
-        text_at(v,553,y,info,9,mount==g->gun_focus ? ice : paper);
+static void inventory_rows(const View *v,const Game *g) {
+    const char *labels[]={"Shield","Drive","Pulse spare","Needle spare","Kite spare",
+                          "Cargo seal","Repair cell","Shield battery","Kite round"};
+    StationStock stock=station_stock(g->station_page);
+    for (int i=0;i<stock.inventory_count;i++) {
+        int row=stock.inventory_first+i;
+        int y=106+i*29;
+        bool active=g->shop_source==SHOP_INVENTORY && g->inventory_row==row;
+        bool destination=row<=INV_CENTER && row==g->gun_focus;
+        blit(v,active && g->shop_panel==SHOP_INVENTORY ? "focus" : "row",29,y,264,24);
+        char left[28],right[25];
+        if (row<=INV_CENTER) {
+            snprintf(left,sizeof(left),"%s C%u",mount_name(row),hardpoint_class(row));
+            ItemId id=mounted_gun(g,row);
+            bool disarmed=id!=EMPTY && !(g->guns_enabled&(1u<<row));
+            snprintf(right,sizeof(right),"%s%s",gun_short(id),disarmed ? " / OFF" : "");
+        } else {
+            snprintf(left,sizeof(left),"%s",labels[row-INV_SHIELD]);
+            const int counts[]={spare_guns(g,PULSE),spare_guns(g,NEEDLE),spare_guns(g,KITE),
+                                g->salvage,g->cells,g->batteries,g->rounds};
+            if (row==INV_SHIELD)
+                snprintf(right,sizeof(right),"%s",g->loadout[SHIELD]==FIELD_SHIELD ? "FIELD" : "DOCK");
+            else if (row==INV_DRIVE)
+                snprintf(right,sizeof(right),"%s",g->loadout[DRIVE]==COURIER_DRIVE ? "COURIER" : "YARD");
+            else snprintf(right,sizeof(right),"%d",counts[row-INV_PULSE]);
+        }
+        SDL_Color color=destination || active ? ice : paper;
+        text_at(v,39,y+3,left,9,color);
+        text_at(v,281-(int)strlen(right)*9,y+3,right,9,color);
     }
-    snprintf(info,sizeof(info),"SPARES  PULSE %d   NEEDLE %d   KITE %d",
-             spare_guns(g,PULSE),spare_guns(g,NEEDLE),spare_guns(g,KITE));
-    text_at(v,550,402,info,9,muted);
-    snprintf(info,sizeof(info),"%s   /   %s",items[g->loadout[SHIELD]].name,items[g->loadout[DRIVE]].name);
-    text_at(v,550,425,info,9,muted);
-    if (g->hardpoint_panel) text_at(v,550,453,"CROSS  fit Pulse   SQUARE  stow",9,ice);
-    text_at(v,26,504,"D-PAD LEFT / RIGHT  dealer / hardpoints",9,ice);
+    if (g->station_page==STATION_OUTFITTER)
+        text_at(v,39,438,"C2 / C3  hardpoint class",9,muted);
+}
+
+static void dealer_rows(const View *v,const Game *g) {
+    StationStock range=station_stock(g->station_page);
+    for (int i=0;i<range.dealer_count;i++) {
+        int row=range.dealer_first+i;
+        int y=106+i*39;
+        bool active=g->shop_source==SHOP_DEALER && g->dealer_row==row;
+        blit(v,active && g->shop_panel==SHOP_DEALER ? "focus" : "row",666,y,264,35);
+        text_at(v,677,y+7,dealer_label(row),9,active ? ice : paper);
+        char right[24];
+        int price=dealer_price(row);
+        const ItemId stock[]={NEEDLE,KITE,FIELD_SHIELD,COURIER_DRIVE};
+        if (row<SALE_CELL && (g->owned&(1u<<stock[row]))) {
+            ItemId id=stock[row];
+            const char *state=row<=SALE_KITE ? (spare_guns(g,id)>0 ? "IN HOLD" : "MOUNTED") :
+                g->loadout[items[id].slot]==id ? "FITTED" : "OWNED";
+            snprintf(right,sizeof(right),"%s",state);
+        } else snprintf(right,sizeof(right),"%d cr",price);
+        text_at(v,919-(int)strlen(right)*8,y+8,right,8,amber);
+    }
+}
+
+static const char *transaction_label(ShopAction action) {
+    const char *labels[]={"Inspect","Launch","File report","Buy to hold","Fit to hardpoint",
+        "Stow weapon","Sell spare","Sell cargo seal","Fit upgrade","Restore stock",
+        "Buy repair cell","Buy shield battery","Buy Kite round","Arm weapon"};
+    return labels[action];
+}
+
+static void shop_feedback(const View *v,const char *message,int y,SDL_Color color) {
+    if (!message) return;
+    size_t size=strlen(message),length=size<34 ? size : 34;
+    if (length<size) while (length && message[length]!=' ') length--;
+    if (!length && size) length=34;
+    char line[35];
+    snprintf(line,sizeof(line),"%.*s",(int)length,message);
+    text_at(v,343,y,line,8,color);
+    if (length<size) text_at(v,343,y+17,message+length+(message[length]==' '),8,color);
+}
+
+static void station_header(const View *v,const Game *g,const char *title) {
+    char balance[32];
+    text_at(v,26,17,title,13,paper);
+    snprintf(balance,sizeof(balance),"CREDITS  %d cr",g->credits);
+    text_at(v,759,22,balance,10,amber);
+}
+
+static void station_overview(const View *v,const Game *g) {
+    Vec core=breakwater_core(g->station);
+    Vec eye=vec(2410,1540,3060);
+    float yaw=atan2f(-eye.x,-eye.z),pitch=atan2f(-eye.y,hypotf(eye.x,eye.z));
+    const Camera viewer={.origin=add(core,eye),.forward=forward(yaw,pitch),
+                         .right=right_axis(yaw),.up=up_axis(yaw,pitch)};
+    const Lens display={345,116,188,238,55,455,195};
+    Game ship=*g;
+    ship.position=add(g->station,vec(43,-11,75));
+    ship.attitude=attitude_at(3.14f,0);
+    ship.bank=0;
+    mesh_scene_clear(v->scene);
+    mesh_draw_breakwater(v->scene,viewer,display,g->station);
+    mesh_draw_cutter(v->scene,viewer,display,&ship,CUTTER_SCALE,add(ship.position,vec(0,0,-420)));
+    present_mesh_layer(v,v->mesh_layer);
+}
+
+static void station_directory(const View *v,const Game *g) {
+    static const char *names[]={"Outfitter","Cargo & Supplies","Flight Operations"};
+    static const char *descriptions[]={"Weapons, hardpoints, shields and drives",
+        "Sell salvage and replenish consumables","Mission briefing, launch and report"};
+    station_header(v,g,"BREAKWATER  /  STATION SERVICES");
+    blit(v,"tray",18,64,440,421);
+    blit(v,"details",474,64,468,421);
+    text_at(v,39,78,"SERVICE DIRECTORY",10,amber);
+    for (int i=0;i<STATION_PAGES-1;i++) {
+        bool selected=i+STATION_OUTFITTER==(int)g->station_service;
+        int y=111+i*82;
+        blit(v,selected ? "focus" : "row",34,y,408,68);
+        text_at(v,47,y+7,names[i],11,selected ? ice : paper);
+        text_at(v,47,y+36,descriptions[i],8,muted);
+    }
+    station_overview(v,g);
+    text_at(v,496,396,g->stage==LAUNCH ? "FIRST LIGHT AT BREAKWATER" : "RECORDER RECOVERED",11,paper);
+    text_at(v,496,430,g->stage==LAUNCH ? "Flight Operations has your briefing." :
+            "Sell the seal, refit, then file the report.",8,muted);
+    text_at(v,27,503,"UP/DOWN  service    CROSS  open    START  flight ops    SELECT  main menu",9,ice);
+}
+
+static void flight_operations(const View *v,const Game *g) {
+    station_header(v,g,"BREAKWATER  /  FLIGHT OPERATIONS");
+    blit(v,"details",18,64,526,421);
+    blit(v,"tray",560,64,382,421);
+    text_at(v,40,86,"CHAPTER 1  /  FIRST LIGHT AT BREAKWATER",10,amber);
+    text_at(v,40,130,g->stage==LAUNCH ? "Departure briefing" : "Recorder report",14,paper);
+    if (g->stage==LAUNCH) {
+        text_at(v,40,173,"Berth hold ends at shift change.",10,paper);
+        text_at(v,40,204,"Survey the relays and pass the live-fire check.",9,paper);
+        text_at(v,40,234,"Certification payout 125 cr.",9,paper);
+        text_at(v,40,261,"Qualify for courier work outside the yard.",9,paper);
+        text_at(v,40,309,"L boosts. Select spools cruise. R fires.",9,muted);
+    } else {
+        text_at(v,40,180,g->sold ? "Cargo seal sold" : "Sell the seal in Cargo & Supplies",10,g->sold ? ice : paper);
+        text_at(v,40,210,g->equipped ? "Upgrade fitted" : "Fit an upgrade at the Outfitter",10,g->equipped ? ice : paper);
+    }
+    const char *block=shop_blocker(g,shop_quote(g));
+    if (g->screen==BERTH) {
+        blit(v,block ? "row" : "focus",38,365,442,44);
+        text_at(v,51,373,g->stage==LAUNCH ? "CROSS  Launch" : "CROSS  File recorder report",11,block ? muted : ice);
+        if (block) text_at(v,40,431,block,8,amber);
+        text_at(v,27,503,"CIRCLE  station directory    SELECT  main menu",9,ice);
+    }
+    text_at(v,581,92,"BREAKWATER BERTH",10,ice);
+    text_at(v,581,128,"Kestrel Courier Cutter",10,paper);
+    const Camera viewer={.origin={0,93,-151},.forward=forward(0,-.54f),
+                         .right={1,0,0},.up=up_axis(0,-.54f)};
+    const Lens display={375,151,134,283,88,465,225};
+    Game ship=*g;
+    ship.position=vec(0,0,0);
+    ship.attitude=attitude_at(.62f,-.08f);
+    ship.bank=0;
+    mesh_scene_clear(v->scene);
+    mesh_draw_cutter(v->scene,viewer,display,&ship,1,scale(ship.attitude.forward,420));
+    present_mesh_layer(v,v->mesh_layer);
+}
+
+static void berth(const View *v,const Game *g) {
+    bool outfitter=g->station_page==STATION_OUTFITTER;
+    blit(v,"tray",18,64,286,421);
+    blit(v,"details",322,64,316,421);
+    blit(v,"tray",654,64,288,421);
+    station_header(v,g,outfitter ? "BREAKWATER  /  OUTFITTER" : "BREAKWATER  /  CARGO & SUPPLIES");
+    char info[64];
+
+    text_at(v,30,76,outfitter ? "INVENTORY / HARDPOINTS" : "CARGO / RACKS",10,g->shop_panel==SHOP_INVENTORY ? ice : muted);
+    text_at(v,342,76,"TRANSACTION",10,g->shop_panel==SHOP_TRANSACTION ? ice : muted);
+    text_at(v,666,76,"DEALER STOCK",10,g->shop_panel==SHOP_DEALER ? ice : muted);
+
+    inventory_rows(v,g);
+    dealer_rows(v,g);
+
+    ShopQuote quote=shop_quote(g);
+    text_at(v,343,108,quote.label,11,paper);
+    if (outfitter) ship_preview(v,g,quote.item);
+    bool mount_row=g->shop_source==SHOP_INVENTORY && g->inventory_row<=INV_CENTER;
+    int mount=mount_row ? g->inventory_row : g->gun_focus;
+    if (quote.item!=EMPTY && items[quote.item].slot==WEAPON) {
+        const Item *spec=&items[quote.item];
+        snprintf(info,sizeof(info),"%s C%u  /  WEAPON CLASS %u",
+                 mount_name(mount),hardpoint_class(mount),spec->grade);
+        text_at(v,343,298,info,8,ice);
+        if (quote.item==KITE)
+            snprintf(info,sizeof(info),"GUIDED   %.0f m   USES KITE ROUNDS",spec->range);
+        else
+            snprintf(info,sizeof(info),"%.0f DMG    %.0f m    %.0f PWR",spec->power,spec->range,spec->charge);
+        text_at(v,343,315,info,8,muted);
+    } else if (quote.item!=EMPTY) {
+        const Item *spec=&items[quote.item];
+        snprintf(info,sizeof(info),spec->slot==SHIELD ? "CAPACITY  %.0f" : "TOP SPEED  %.0f m/s",spec->power);
+        text_at(v,343,307,info,9,muted);
+    } else if (mount_row) {
+        snprintf(info,sizeof(info),"%s  /  CLASS %u HARDPOINT",mount_name(mount),hardpoint_class(mount));
+        text_at(v,343,304,info,9,ice);
+    } else if (outfitter) {
+        text_at(v,343,304,"KESTREL COURIER CUTTER",9,muted);
+    } else {
+        snprintf(info,sizeof(info),"CARGO HOLD      %d / %d",g->salvage+g->cells,HOLD_LIMIT);
+        text_at(v,343,190,info,9,ice);
+        snprintf(info,sizeof(info),"SHIELD RACK     %d / %d",g->batteries,BATTERY_LIMIT);
+        text_at(v,343,223,info,9,ice);
+        snprintf(info,sizeof(info),"MISSILE RACK    %d / %d",g->rounds,ROUND_LIMIT);
+        text_at(v,343,256,info,9,ice);
+    }
+    const char *block=shop_blocker(g,quote);
+    if (quote.credits) {
+        snprintf(info,sizeof(info),"%+d cr     AFTER %d cr",quote.credits,g->credits+quote.credits);
+        text_at(v,343,335,info,10,block ? red : amber);
+    }
+    if (g->screen==BERTH) {
+        bool transaction=g->shop_panel==SHOP_TRANSACTION;
+        if (quote.action!=SHOP_INSPECT || !transaction) {
+            blit(v,transaction && !block ? "focus" : "row",339,361,280,34);
+            const char *action=transaction ? transaction_label(quote.action) :
+                               mount_row ? "Select hardpoint" : "View transaction";
+            snprintf(info,sizeof(info),"CROSS  %s",action);
+            text_at(v,350,367,info,9,block ? muted : ice);
+        }
+        if (transaction && shop_can_sell(g))
+            text_at(v,343,402,g->shop_sell ? "SQUARE  show fitting" : "SQUARE  show resale",9,muted);
+        if (block) shop_feedback(v,block,432,red);
+        else if (g->notice_time>0) shop_feedback(v,g->notice,432,paper);
+    }
+
+    text_at(v,27,503,"LEFT/RIGHT  panel   UP/DOWN  item",9,ice);
+    text_at(v,381,503,"CIRCLE  back",9,ice);
+    text_at(v,542,503,"START  flight ops    SELECT  main menu",9,ice);
 }
 
 static void modal(const View *v, const Game *g) {
@@ -407,16 +611,18 @@ static void modal(const View *v, const Game *g) {
         text_at(v,193,258,g->invert_y ? "SQUARE          Pitch inverted" :
                 "SQUARE          Pitch standard",12,paper);
         text_at(v,193,297,"D-PAD LEFT   engine cut    RIGHT   aim only",11,ice);
-        text_at(v,193,322,"RIGHT STICK   strafe / reverse    SELECT   cruise",11,paper);
+        text_at(v,193,322,"SELECT          Main menu",11,paper);
     } else if (g->screen==DEBRIEF) {
         text_at(v,193,166,"CHAPTER 01 COMPLETE",16,ice);
-        text_at(v,193,225,"The seal names a closed jump lane.",12,paper);
-        text_at(v,193,258,"Next chapter  /  The Second Stamp",12,amber);
-        text_at(v,193,326,"CROSS  replay the tutorial",11,paper);
+        text_at(v,193,220,"Oxbow was closed six years ago.",12,paper);
+        text_at(v,193,246,"Its relay stamped Orel's freight yesterday.",11,paper);
+        text_at(v,193,280,"Next chapter  /  The Second Stamp",12,amber);
+        text_at(v,193,326,"CROSS  main menu",11,paper);
     } else {
         text_at(v,193,166,"SORTIE FAILED",16,red);
         text_at(v,193,225,g->hull<=0 ? "Cutter hull lost." : "The hauler was destroyed.",12,paper);
         text_at(v,193,293,"CROSS  retry from launch",11,ice);
+        text_at(v,193,323,"SELECT  main menu",11,paper);
     }
 }
 
@@ -445,7 +651,7 @@ static void cinematic(const View *v,const Game *g) {
     const SceneCue *cue=cutscene_cue(scene);
     blit(v,"space",0,0,WIDTH,HEIGHT);
     SceneFlash flash=cutscene_world(v->scene,g);
-    present_mesh_layer(v);
+    present_mesh_layer(v,v->mesh_layer);
     if (flash.size) blit(v,"scene_impact",flash.x-flash.size/2,flash.y-flash.size/2,
                          flash.size,flash.size);
     blit(v,"matte",0,0,WIDTH,48);
@@ -460,6 +666,87 @@ static void cinematic(const View *v,const Game *g) {
             "CROSS  next line    CIRCLE  skip scene    START  pause",10,muted);
 }
 
+static const char *save_stage(SaveInfo slot) {
+    if (slot.status==SAVE_EMPTY) return "Empty";
+    if (slot.status==SAVE_UNREADABLE) return "Unreadable";
+    if (slot.stage==FILED) return "Chapter 1 complete";
+    if (slot.stage==OUTFIT) return "Returned to Breakwater";
+    return "Before departure";
+}
+
+static void title_row(const View *v,int y,const char *label,bool focused,SDL_Color color) {
+    blit(v,focused ? "focus" : "row",42,y,385,40);
+    text_at(v,57,y+7,label,11,color);
+}
+
+static void draw_title(const View *v,const Game *g,const TitleMenu *menu) {
+    static const char *choices[]={"Start","Continue","Load saved game","Delete saved game","Options","Exit"};
+    blit(v,"space",0,0,WIDTH,HEIGHT);
+    text_at(v,28,21,"BRINK COURIER",23,paper);
+    blit(v,"tray",22,83,424,405);
+    blit(v,"details",470,83,467,405);
+    if (menu->page==TITLE_HOME) {
+        int resume=title_continue_slot(menu);
+        for (unsigned i=0;i<TITLE_CHOICES;i++) {
+            bool focused=i==menu->row;
+            SDL_Color color=i==TITLE_CONTINUE && resume<0 ? muted : focused ? ice : paper;
+            title_row(v,104+51*(int)i,choices[i],focused,color);
+        }
+        station_overview(v,g);
+        if (resume>=0) {
+            char summary[48];
+            snprintf(summary,sizeof(summary),"SAVE %d   /   %s",resume+1,save_stage(menu->slots[resume]));
+            text_at(v,493,415,summary,10,ice);
+        } else text_at(v,493,415,"FIRST LIGHT AT BREAKWATER",10,ice);
+        text_at(v,29,505,"D-PAD  move    CROSS  select",9,ice);
+    } else if (menu->page==TITLE_PREFERENCES) {
+        text_at(v,43,105,"OPTIONS",12,amber);
+        title_row(v,151,title_pitch(menu) ? "Pitch   Inverted" : "Pitch   Standard",true,ice);
+        text_at(v,44,217,"CROSS  toggle pitch direction",9,muted);
+        text_at(v,493,105,"VITA FLIGHT CONTROLS",12,amber);
+        text_at(v,493,151,"Left stick      Steer the sight",10,paper);
+        text_at(v,493,184,"Right stick     Strafe / reverse",10,paper);
+        text_at(v,493,217,"D-pad Up/Down   Throttle",10,paper);
+        text_at(v,493,250,"L / R           Boost / fire",10,paper);
+        text_at(v,493,283,"Triangle        Brake",10,paper);
+        text_at(v,493,316,"Select          Cruise",10,paper);
+        text_at(v,493,349,"Start           Pause",10,paper);
+        text_at(v,29,505,"CIRCLE  main menu",9,ice);
+    } else if (menu->page==TITLE_CONFIRM_DELETE || menu->page==TITLE_CONFIRM_RETURN) {
+        bool deleting=menu->page==TITLE_CONFIRM_DELETE;
+        char heading[40];
+        if (deleting) snprintf(heading,sizeof(heading),"DELETE SAVE %u?",menu->slot+1);
+        text_at(v,43,106,deleting ? heading : "RETURN TO MAIN MENU?",12,amber);
+        title_row(v,153,"Cancel",!menu->confirm,!menu->confirm ? ice : paper);
+        title_row(v,207,deleting ? "Delete saved game" : "Return to main menu",
+                  menu->confirm,menu->confirm ? ice : paper);
+        text_at(v,493,155,deleting ? "This permanently removes the campaign." :
+                "Unfinished flight progress will be lost.",9,paper);
+        text_at(v,29,505,"D-PAD  choose    CROSS  confirm    CIRCLE  cancel",9,ice);
+    } else {
+        const char *heading=menu->page==TITLE_NEW_SLOT ? "START A NEW GAME" :
+                            menu->page==TITLE_LOAD_SLOT ? "LOAD SAVED GAME" : "DELETE SAVED GAME";
+        text_at(v,43,106,heading,12,amber);
+        for (unsigned i=0;i<SAVE_SLOTS;i++) {
+            char row[48];
+            snprintf(row,sizeof(row),"Save %u   %s",i+1,save_stage(menu->slots[i]));
+            title_row(v,153+54*(int)i,row,i==menu->slot,i==menu->slot ? ice : paper);
+        }
+        SaveInfo selected=menu->slots[menu->slot];
+        if (selected.status==SAVE_VALID) {
+            char details[48];
+            snprintf(details,sizeof(details),"CHAPTER 1   /   %d cr",selected.credits);
+            text_at(v,493,143,details,11,ice);
+            text_at(v,493,183,save_stage(selected),10,paper);
+        }
+        if (menu->page==TITLE_NEW_SLOT)
+            text_at(v,493,247,"Select an empty slot for a new campaign.",9,muted);
+        else text_at(v,493,247,"Campaigns autosave at the berth.",9,muted);
+        text_at(v,29,505,"D-PAD  select slot    CROSS  open    CIRCLE  back",9,ice);
+    }
+    if (menu->notice) text_at(v,43,445,menu->notice,9,amber);
+}
+
 static void draw(const View *v, const Game *g) {
     if (g->cinematic.id!=SCENE_NONE) {
         cinematic(v,g);
@@ -467,7 +754,9 @@ static void draw(const View *v, const Game *g) {
     }
     if (g->screen==BERTH || g->screen==DEBRIEF) {
         blit(v,"space",0,0,WIDTH,HEIGHT);
-        berth(v,g);
+        if (g->screen==DEBRIEF || g->station_page==STATION_OPS) flight_operations(v,g);
+        else if (g->station_page==STATION_HUB) station_directory(v,g);
+        else berth(v,g);
     } else {
         flight(v,g);
     }
@@ -596,6 +885,7 @@ int main(int argc, char **argv) {
 #ifdef BRINK_VITA
     (void)argc;
     (void)argv;
+    int arm_clock=scePowerGetArmClockFrequency();
     const char *art="app0:/visuals.bin";
     const char *geometry="app0:/meshes.bin";
     const char *sky="app0:/sky.bin";
@@ -637,10 +927,18 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
     SDL_RenderSetLogicalSize(view.renderer,WIDTH,HEIGHT);
+    SDL_RendererInfo renderer_info={0};
+    SDL_GetRendererInfo(view.renderer,&renderer_info);
+#ifdef BRINK_VITA
+    // Keep headroom for the software depth buffer while the game is active.
+    if (arm_clock>0 && arm_clock<444) scePowerSetArmClockFrequency(444);
+#endif
     view.mesh_layer=SDL_CreateTexture(view.renderer,SDL_PIXELFORMAT_RGBA32,
         SDL_TEXTUREACCESS_STREAMING,SCENE_WIDTH,SCENE_HEIGHT);
+    view.flight_layer=SDL_CreateTexture(view.renderer,SDL_PIXELFORMAT_RGBA32,
+        SDL_TEXTUREACCESS_STREAMING,FLIGHT_WIDTH,FLIGHT_HEIGHT);
     view.scene=mesh_scene_open(geometry);
-    if (!view.mesh_layer || !view.scene || !mesh_load_sky(view.scene,sky)) {
+    if (!view.mesh_layer || !view.flight_layer || !view.scene || !mesh_load_sky(view.scene,sky)) {
         fprintf(stderr,"Unable to open 3D scene packs %s and %s: %s\n",geometry,sky,SDL_GetError());
         goto cleanup;
     }
@@ -654,17 +952,48 @@ int main(int argc, char **argv) {
     }
     if (argc==4 && !strcmp(argv[2],"--screenshots")) {
         char path[512];
+        TitleMenu demo={.row=TITLE_CONTINUE,.last_slot=0,.pitch=0,
+                        .slots={{.status=SAVE_VALID,.stage=OUTFIT,.credits=215}}};
+        snprintf(path,sizeof(path),"%s/main-menu.bmp",argv[3]);
+        draw_title(&view,&game,&demo);
+        if (!capture_frame(&view,path)) goto cleanup;
+        demo.page=TITLE_LOAD_SLOT;
+        snprintf(path,sizeof(path),"%s/load-game.bmp",argv[3]);
+        draw_title(&view,&game,&demo);
+        if (!capture_frame(&view,path)) goto cleanup;
         snprintf(path,sizeof(path),"%s/berth.bmp",argv[3]);
         draw(&view,&game);
         if (!capture_frame(&view,path)) goto cleanup;
+        game_step(&game,(Input){.accept=true},1.0f/FPS);
+        snprintf(path,sizeof(path),"%s/flight-operations.bmp",argv[3]);
+        draw(&view,&game);
+        if (!capture_frame(&view,path)) goto cleanup;
+        Game exchange;
+        game_new(&exchange);
+        exchange.stage=OUTFIT;
+        exchange.station_service=STATION_EXCHANGE;
+        exchange.credits=215;
+        exchange.salvage=1;
+        game_step(&exchange,(Input){.accept=true},1.0f/FPS);
+        game_step(&exchange,(Input){.accept=true},1.0f/FPS);
+        snprintf(path,sizeof(path),"%s/cargo-exchange.bmp",argv[3]);
+        draw(&view,&exchange);
+        if (!capture_frame(&view,path)) goto cleanup;
         const char *names[]={"berth-needle","berth-kite"};
-        const int rows[]={3,7};
+        const int rows[]={SALE_NEEDLE,SALE_KITE};
         for (int i=0;i<2;i++) {
             Game outfitting;
             game_new(&outfitting);
             outfitting.stage=OUTFIT;
             outfitting.credits=215;
-            outfitting.focus=rows[i];
+            outfitting.station_page=STATION_OUTFITTER;
+            outfitting.shop_source=SHOP_DEALER;
+            outfitting.dealer_row=rows[i];
+            if (i==0) {
+                snprintf(path,sizeof(path),"%s/berth-purchase.bmp",argv[3]);
+                draw(&view,&outfitting);
+                if (!capture_frame(&view,path)) goto cleanup;
+            }
             game_step(&outfitting,(Input){.accept=true},1.0f/FPS);
             game_step(&outfitting,(Input){.accept=true},1.0f/FPS);
             snprintf(path,sizeof(path),"%s/%s.bmp",argv[3],names[i]);
@@ -694,17 +1023,53 @@ int main(int argc, char **argv) {
         game.map=false;
         snprintf(path,sizeof(path),"%s/space-depth.bmp",argv[3]);
         draw(&view,&game);
-        result=capture_frame(&view,path) ? 0 : 1;
+        if (!capture_frame(&view,path)) goto cleanup;
+        const char *scale_frames[]={"contact-near","contact-far"};
+        const float ranges[]={180,550};
+        for (int i=0;i<2;i++) {
+            game.enemies[1].position=add(game.position,vec(-.23f*ranges[i],34,ranges[i]));
+            snprintf(path,sizeof(path),"%s/%s.bmp",argv[3],scale_frames[i]);
+            draw(&view,&game);
+            if (!capture_frame(&view,path)) goto cleanup;
+        }
+        game.barge=vec(45,0,320);
+        game.barge_course=vec(0,0,1);
+        game.position=vec(-490,160,20);
+        game.attitude=attitude_at(1.06f,-.21f);
+        game.chase_forward=game.attitude.forward;
+        game.enemies[1].position=vec(-70,24,490);
+        game.enemies[2].alive=false;
+        game.aim_x=game.aim_y=0;
+        memset(game.bolts,0,sizeof(game.bolts));
+        snprintf(path,sizeof(path),"%s/freighter-scale.bmp",argv[3]);
+        draw(&view,&game);
+        if (!capture_frame(&view,path)) goto cleanup;
+
+        game.stage=RETURN;
+        game.route_leg=CHAPTER_DOCK_LEG;
+        game.position=vec(-170,-42,205);
+        game.attitude=attitude_at(2.716f,.101f);
+        game.chase_forward=game.attitude.forward;
+        game.target=-1;
+        game.enemies[1].alive=false;
+        game.barge=vec(600,150,1120);
+        game.notice=NULL;
+        game.notice_time=0;
+        snprintf(path,sizeof(path),"%s/station-approach.bmp",argv[3]);
+        draw(&view,&game);
+        if (!capture_frame(&view,path)) goto cleanup;
+        result=0;
         goto cleanup;
     }
 #endif
-    Checkpoint checkpoint;
+    Checkpoint checkpoint={0};
 #ifdef BRINK_VITA
     sceIoMkdir(save_path,0777);
 #else
     save_path=SDL_GetPrefPath("BrinkCourier","BrinkCourier");
 #endif
-    checkpoint_load(&checkpoint,&game,save_path);
+    TitleMenu title;
+    title_init(&title,save_path);
 #ifdef BRINK_VITA_QA
     vita_qa_open();
     bool captured_combat=false,captured_debrief=false;
@@ -768,19 +1133,34 @@ int main(int argc, char **argv) {
                 in.missile|=(pending&(B_FIRE|B_ALT))!=0;
                 in.fire=in.alternate=false;
             }
-            game_step(&game,in,1.0f/FPS);
+            if (title.active) {
+                if (!title_step(&title,in,&game,&checkpoint)) running=false;
+            } else if (game.cinematic.id==SCENE_NONE &&
+                       ((in.cruise && game.screen!=FLIGHT) || (in.accept && game.screen==DEBRIEF))) {
+                if (checkpoint_update(&checkpoint,&game,save_path)) title_open(&title,game.screen==PAUSE);
+            } else {
+                bool invert=game.invert_y;
+                game_step(&game,in,1.0f/FPS);
+                if (invert!=game.invert_y) title_set_pitch(&title,game.invert_y);
+            }
             pending=0;
             accumulator-=1.0/FPS;
+            if (!running) break;
         }
-        checkpoint_update(&checkpoint,&game,save_path);
-        draw(&view,&game);
+        if (!running) break;
+        if (title.active) draw_title(&view,&game,&title);
+        else {
+            bool saved=checkpoint_update(&checkpoint,&game,save_path);
+            draw(&view,&game);
+            if (!saved) text_at(&view,29,486,"CHECKPOINT COULD NOT BE SAVED",9,red);
+        }
 #ifdef BRINK_VITA_QA
-        if (!captured_combat && game.stage==DEFEND && game.cinematic.id==SCENE_NONE &&
+        if (!title.active && !captured_combat && game.stage==DEFEND && game.cinematic.id==SCENE_NONE &&
             game.target>=0 && game.cooldown>0) {
             captured_combat=true;
             capture_frame(&view,"ux0:/data/BrinkCourier/horizon-test/aim.bmp");
         }
-        if (!captured_debrief && game.screen==DEBRIEF && game.cinematic.id==SCENE_NONE) {
+        if (!title.active && !captured_debrief && game.screen==DEBRIEF && game.cinematic.id==SCENE_NONE) {
             captured_debrief=true;
             capture_frame(&view,"ux0:/data/BrinkCourier/horizon-test/debrief.bmp");
         }
@@ -789,7 +1169,7 @@ int main(int argc, char **argv) {
 #ifdef BRINK_VITA_QA
         vita_qa_frame(&game,(float)frame_seconds,held,in.x,in.y);
 #endif
-        if (accumulator<1.0/FPS) SDL_Delay(1);
+        if (!(renderer_info.flags&SDL_RENDERER_PRESENTVSYNC) && accumulator<1.0/FPS) SDL_Delay(1);
     }
     result=0;
 #ifdef BRINK_VITA_QA
@@ -801,10 +1181,14 @@ cleanup:
     SDL_free(save_path);
 #endif
     mesh_scene_close(view.scene);
+    if (view.flight_layer) SDL_DestroyTexture(view.flight_layer);
     if (view.mesh_layer) SDL_DestroyTexture(view.mesh_layer);
     for (unsigned i=0;i<view.count;i++) SDL_DestroyTexture(view.textures[i].texture);
     if (view.renderer) SDL_DestroyRenderer(view.renderer);
     if (window) SDL_DestroyWindow(window);
     SDL_Quit();
+#ifdef BRINK_VITA
+    if (arm_clock>0 && arm_clock<444) scePowerSetArmClockFrequency(arm_clock);
+#endif
     return result;
 }

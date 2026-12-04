@@ -16,6 +16,16 @@ static size_t occupied(const uint32_t *pixels) {
     return count;
 }
 
+static int silhouette_width(const uint32_t *pixels) {
+    int left=SCENE_WIDTH,right=-1;
+    for (int y=0;y<SCENE_HEIGHT;y++)
+        for (int x=0;x<SCENE_WIDTH;x++) if (pixels[y*SCENE_WIDTH+x]>>24) {
+            if (x<left) left=x;
+            if (x>right) right=x;
+        }
+    return right>=left ? right-left+1 : 0;
+}
+
 static int chase_at_all_headings(MeshScene *scene,Lens lens) {
     const float headings[]={-3.13f,-1.57f,0,1.57f,3.13f};
     const float elevations[]={-1.57f,0,1.57f,3.14159265f};
@@ -62,9 +72,22 @@ int main(int argc,char **argv) {
 
     for (int id=0;id<MESH_COUNT;id++) {
         mesh_scene_clear(scene);
-        mesh_draw(scene,id,camera,lens,vec(0,-12,155),.45f,.13f,.08f,1);
+        float distance=id==STATION_CORE_MESH ? 3850 : id==BARGE_MESH ? 590 : 155;
+        mesh_draw(scene,id,camera,lens,vec(0,-12,distance),.45f,.13f,.08f,1);
         CHECK(occupied(mesh_pixels(scene))>50);
     }
+    CHECK(mesh_radius(scene,BARGE_MESH)>6*mesh_radius(scene,CUTTER_MESH)*CUTTER_SCALE);
+    CHECK(mesh_radius(scene,STATION_CORE_MESH)>6*mesh_radius(scene,BARGE_MESH));
+
+    mesh_scene_clear(scene);
+    mesh_draw(scene,RAIDER_MESH,camera,lens,vec(0,0,200),0,0,0,RAIDER_SCALE);
+    int near_width=silhouette_width(mesh_pixels(scene));
+    mesh_scene_clear(scene);
+    mesh_draw(scene,RAIDER_MESH,camera,lens,vec(0,0,400),0,0,0,RAIDER_SCALE);
+    int far_width=silhouette_width(mesh_pixels(scene));
+    CHECK(near_width>=38 && near_width<=45);
+    CHECK(far_width>=18 && far_width<=22);
+    CHECK(abs(near_width-2*far_width)<=4);
 
     Game loadout;
     game_new(&loadout);
@@ -124,6 +147,20 @@ int main(int argc,char **argv) {
     mesh_draw_sky(scene,camera,lens);
     CHECK(occupied(mesh_pixels(scene))==PIXELS);
     memcpy(reference,mesh_pixels(scene),PIXELS*sizeof(*reference));
+    mesh_draw(scene,STATION_MESH,camera,lens,vec(0,0,180),0,0,0,1);
+    CHECK(memcmp(reference,mesh_pixels(scene),PIXELS*sizeof(*reference))!=0);
+    Camera sky_translation=camera;
+    sky_translation.origin=vec(290,-170,800);
+    mesh_begin_flight(scene,sky_translation,lens);
+    CHECK(memcmp(reference,mesh_pixels(scene),PIXELS*sizeof(*reference))==0);
+    const Lens vita_lens={225,127.5f,220.3125f,0,0,450,255};
+    mesh_scene_clear(scene);
+    mesh_begin_flight(scene,camera,vita_lens);
+    const uint32_t *low_res=mesh_pixels(scene);
+    CHECK((low_res[254*SCENE_WIDTH+449]>>24)>0);
+    CHECK(low_res[254*SCENE_WIDTH+450]==0 && low_res[255*SCENE_WIDTH]==0);
+    mesh_begin_flight(scene,camera,lens);
+    CHECK(memcmp(reference,mesh_pixels(scene),PIXELS*sizeof(*reference))==0);
     Camera upside_down={.forward={0,0,-1},.right={1,0,0},.up={0,-1,0}};
     mesh_draw_sky(scene,upside_down,lens);
     CHECK(occupied(mesh_pixels(scene))==PIXELS);
@@ -135,6 +172,12 @@ int main(int argc,char **argv) {
     CHECK((background[93*SCENE_WIDTH+348]>>24)>0);
     CHECK((background[102*SCENE_WIDTH+117]>>24)>0);
     CHECK(occupied(background)<PIXELS/4);
+    memcpy(reference,background,PIXELS*sizeof(*reference));
+    Camera moved=camera;
+    moved.origin=vec(800,-180,1600);
+    mesh_scene_clear(scene);
+    mesh_draw_distant_sector(scene,moved,lens);
+    CHECK(memcmp(reference,mesh_pixels(scene),PIXELS*sizeof(*reference))==0);
     mesh_scene_clear(scene);
     mesh_draw_distant_sector(scene,upside_down,lens);
     CHECK(occupied(mesh_pixels(scene))==0);

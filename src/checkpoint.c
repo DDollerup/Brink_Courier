@@ -1,7 +1,10 @@
 #include "checkpoint.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 enum { RECORD_WORDS=CHECKPOINT_FIELDS+3, LEGACY_WORDS=12 };
 typedef uint32_t Record[RECORD_WORDS];
@@ -73,28 +76,59 @@ static bool load_record(const char *path, Record words) {
     return true;
 }
 
-static bool slot_path(char *path, size_t size, const char *directory, unsigned slot) {
-    int length=snprintf(path,size,"%s/brink-%u.sav",directory,slot);
+static bool slot_path(char *path,size_t size,const char *directory,unsigned slot,unsigned copy) {
+    if (!directory || slot>=SAVE_SLOTS) return false;
+    // The first campaign keeps the original pair of checkpoint filenames.
+    int length=slot==0 ? snprintf(path,size,"%s/brink-%u.sav",directory,copy)
+                       : snprintf(path,size,"%s/brink-%u-%u.sav",directory,slot+1,copy);
     return length>=0 && (size_t)length<size;
 }
 
-void checkpoint_load(Checkpoint *state, Game *g, const char *directory) {
-    *state=(Checkpoint){0};
-    fields(g,state->saved);
-    if (!directory) return;
-    Record best={0};
+static SaveInfo best_record(const char *directory,unsigned slot,Record best,unsigned *current) {
+    SaveInfo info={0};
     char path[512];
-    for (unsigned slot=0;slot<2;slot++) {
+    for (unsigned copy=0;copy<2;copy++) {
+        if (!slot_path(path,sizeof(path),directory,slot,copy)) return (SaveInfo){.status=SAVE_UNREADABLE};
+        struct stat file;
+        if (stat(path,&file)!=0) {
+            if (info.status!=SAVE_VALID && errno!=ENOENT) info.status=SAVE_UNREADABLE;
+            continue;
+        }
         Record words;
-        if (slot_path(path,sizeof(path),directory,slot) && load_record(path,words) &&
-            (!best[0] || words[1]>best[1])) memcpy(best,words,sizeof(best));
+        if (!S_ISREG(file.st_mode) || !load_record(path,words)) {
+            if (info.status!=SAVE_VALID) info.status=SAVE_UNREADABLE;
+            continue;
+        }
+        if (info.status!=SAVE_VALID || words[1]>best[1]) {
+            memcpy(best,words,sizeof(words));
+            *current=copy;
+            info=(SaveInfo){SAVE_VALID,(Stage)words[2],(int)words[3],(int64_t)file.st_mtime,(words[10]&2)!=0};
+        }
     }
-    if (!best[0]) return;
+    return info;
+}
+
+SaveInfo checkpoint_info(const char *directory,unsigned slot) {
+    Record record;
+    unsigned current=0;
+    return best_record(directory,slot,record,&current);
+}
+
+void checkpoint_load(Checkpoint *state,Game *g,const char *directory) {
+    checkpoint_load_slot(state,g,directory,0);
+}
+
+bool checkpoint_load_slot(Checkpoint *state,Game *g,const char *directory,unsigned slot) {
+    *state=(Checkpoint){.slot=slot};
+    fields(g,state->saved);
+    Record best;
+    if (best_record(directory,slot,best,&state->copy).status!=SAVE_VALID) return false;
     state->generation=best[1];
     const uint32_t *p=best+2;
     memcpy(state->saved,p,sizeof(state->saved));
     g->stage=(Stage)p[0];
     g->screen=g->stage==FILED ? DEBRIEF : BERTH;
+    g->station_service=g->stage==OUTFIT ? STATION_EXCHANGE : STATION_OPS;
     g->credits=(int)p[1]; g->cells=(int)p[2]; g->salvage=(int)p[3]; g->owned=p[4];
     for (int i=0;i<3;i++) g->loadout[i]=(ItemId)p[i+5];
     g->loadout[STARBOARD]=(ItemId)p[9];
@@ -106,21 +140,51 @@ void checkpoint_load(Checkpoint *state, Game *g, const char *directory) {
     g->sold=p[8]&1;
     g->invert_y=p[8]&2;
     g->equipped=has_upgrade(g);
+    return true;
 }
 
-void checkpoint_update(Checkpoint *state, const Game *g, const char *directory) {
-    if (!directory || (g->screen!=BERTH && g->screen!=DEBRIEF)) return;
-    Record words={signature,state->generation+1};
-    fields(g,words+2);
-    if (!memcmp(state->saved,words+2,sizeof(state->saved))) return;
+static bool save_record(Checkpoint *state,Record words,const char *directory) {
     words[RECORD_WORDS-1]=checksum(words,RECORD_WORDS);
     char path[512];
-    if (!slot_path(path,sizeof(path),directory,words[1]%2)) return;
+    unsigned copy=1-state->copy;
+    if (!slot_path(path,sizeof(path),directory,state->slot,copy)) return false;
     FILE *f=fopen(path,"wb");
-    if (!f) return;
+    if (!f) return false;
     bool full=fwrite(words,sizeof(words[0]),RECORD_WORDS,f)==RECORD_WORDS;
-    if (fclose(f)==0 && full) {
-        state->generation=words[1];
-        memcpy(state->saved,words+2,sizeof(state->saved));
+    if (fclose(f)!=0 || !full) return false;
+    state->copy=copy;
+    state->generation=words[1];
+    memcpy(state->saved,words+2,sizeof(state->saved));
+    return true;
+}
+
+bool checkpoint_create(Checkpoint *state,const Game *g,const char *directory,unsigned slot) {
+    if (checkpoint_info(directory,slot).status!=SAVE_EMPTY) return false;
+    Record words={signature,1};
+    fields(g,words+2);
+    *state=(Checkpoint){.slot=slot};
+    return save_record(state,words,directory);
+}
+
+bool checkpoint_update(Checkpoint *state,const Game *g,const char *directory) {
+    if (g->screen!=BERTH && g->screen!=DEBRIEF) return true;
+    Record words={signature,state->generation+1};
+    fields(g,words+2);
+    if (!memcmp(state->saved,words+2,sizeof(state->saved))) return true;
+    return save_record(state,words,directory);
+}
+
+bool checkpoint_delete(const char *directory,unsigned slot) {
+    Record best;
+    unsigned current=0;
+    if (!directory || slot>=SAVE_SLOTS) return false;
+    best_record(directory,slot,best,&current);
+    // Delete the older copy first so a failure leaves the newest checkpoint available.
+    char path[512];
+    for (unsigned i=0;i<2;i++) {
+        unsigned copy=i==0 ? 1-current : current;
+        if (!slot_path(path,sizeof(path),directory,slot,copy)) return false;
+        if (unlink(path)!=0 && errno!=ENOENT) return false;
     }
+    return true;
 }

@@ -1,0 +1,303 @@
+# SolidCraft material library
+newmtl Transfer_hub
+Kd 0.302 0.376 0.455
+newmtl Command_deck
+Kd 0.459 0.541 0.612
+newmtl Operations_glazing
+Kd 0.529 0.910 0.898
+newmtl Hub_deck_0
+Kd 0.216 0.278 0.341
+newmtl Hub_window_0_0
+Kd 0.529 0.910 0.898
+newmtl Hub_window_0_1
+Kd 0.529 0.910 0.898
+newmtl Hub_window_0_2
+Kd 0.529 0.910 0.898
+newmtl Hub_window_0_3
+Kd 0.529 0.910 0.898
+newmtl Hub_window_0_4
+Kd 0.529 0.910 0.898
+newmtl Hub_window_0_5
+Kd 0.529 0.910 0.898
+newmtl Hub_deck_1
+Kd 0.216 0.278 0.341
+newmtl Hub_window_1_0
+Kd 0.529 0.910 0.898
+newmtl Hub_window_1_1
+Kd 0.529 0.910 0.898
+newmtl Hub_window_1_2
+Kd 0.529 0.910 0.898
+newmtl Hub_window_1_3
+Kd 0.529 0.910 0.898
+newmtl Hub_window_1_4
+Kd 0.529 0.910 0.898
+newmtl Hub_window_1_5
+Kd 0.529 0.910 0.898
+newmtl Hub_deck_2
+Kd 0.216 0.278 0.341
+newmtl Hub_window_2_0
+Kd 0.529 0.910 0.898
+newmtl Hub_window_2_1
+Kd 0.529 0.910 0.898
+newmtl Hub_window_2_2
+Kd 0.529 0.910 0.898
+newmtl Hub_window_2_3
+Kd 0.529 0.910 0.898
+newmtl Hub_window_2_4
+Kd 0.529 0.910 0.898
+newmtl Hub_window_2_5
+Kd 0.529 0.910 0.898
+newmtl Hub_deck_3
+Kd 0.216 0.278 0.341
+newmtl Hub_window_3_0
+Kd 0.529 0.910 0.898
+newmtl Hub_window_3_1
+Kd 0.529 0.910 0.898
+newmtl Hub_window_3_2
+Kd 0.529 0.910 0.898
+newmtl Hub_window_3_3
+Kd 0.529 0.910 0.898
+newmtl Hub_window_3_4
+Kd 0.529 0.910 0.898
+newmtl Hub_window_3_5
+Kd 0.529 0.910 0.898
+newmtl Truss_and_utilities
+Kd 0.459 0.541 0.612
+newmtl Approach_spine
+Kd 0.216 0.278 0.341
+newmtl Pier_truss_0
+Kd 0.459 0.541 0.612
+newmtl Pier_lamp_0
+Kd 0.529 0.910 0.898
+newmtl Pier_truss_1
+Kd 0.459 0.541 0.612
+newmtl Pier_lamp_1
+Kd 0.529 0.910 0.898
+newmtl Pier_truss_2
+Kd 0.459 0.541 0.612
+newmtl Pier_lamp_2
+Kd 0.529 0.910 0.898
+newmtl Pier_truss_3
+Kd 0.459 0.541 0.612
+newmtl Pier_lamp_3
+Kd 0.529 0.910 0.898
+newmtl Pier_truss_4
+Kd 0.459 0.541 0.612
+newmtl Pier_lamp_4
+Kd 0.529 0.910 0.898
+newmtl Pier_truss_5
+Kd 0.459 0.541 0.612
+newmtl Pier_lamp_5
+Kd 0.529 0.910 0.898
+newmtl Freight_terminal__1
+Kd 0.216 0.278 0.341
+newmtl Habitat_gallery__1
+Kd 0.459 0.541 0.612
+newmtl Gallery_windows__1
+Kd 0.529 0.910 0.898
+newmtl Bay__1_0_0_deck
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_0_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_0_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_0_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_0_0_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_0_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_0_0_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay__1_0_1_deck
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_1_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_1_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_1_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_0_1_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_1_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_0_1_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay__1_0_2_deck
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_2_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_2_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_2_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_0_2_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_0_2_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_0_2_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay__1_1_0_deck
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_0_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_0_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_0_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_1_0_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_0_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_1_0_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay__1_1_1_deck
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_1_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_1_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_1_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_1_1_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_1_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_1_1_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay__1_1_2_deck
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_2_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_2_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_2_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_1_2_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay__1_1_2_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay__1_1_2_back_wall
+Kd 0.114 0.169 0.227
+newmtl Gallery_section__1_0
+Kd 0.216 0.278 0.341
+newmtl Gallery_section__1_1
+Kd 0.216 0.278 0.341
+newmtl Gallery_section__1_2
+Kd 0.216 0.278 0.341
+newmtl Gallery_section__1_3
+Kd 0.216 0.278 0.341
+newmtl Gallery_section__1_4
+Kd 0.216 0.278 0.341
+newmtl Gallery_section__1_5
+Kd 0.216 0.278 0.341
+newmtl Traffic_tower__1
+Kd 0.216 0.278 0.341
+newmtl Tower_beacon__1
+Kd 0.937 0.718 0.416
+newmtl Freight_terminal_1
+Kd 0.216 0.278 0.341
+newmtl Habitat_gallery_1
+Kd 0.459 0.541 0.612
+newmtl Gallery_windows_1
+Kd 0.529 0.910 0.898
+newmtl Bay_1_0_0_deck
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_0_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_0_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_0_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_0_0_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_0_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_0_0_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay_1_0_1_deck
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_1_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_1_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_1_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_0_1_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_1_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_0_1_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay_1_0_2_deck
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_2_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_2_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_2_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_0_2_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_0_2_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_0_2_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay_1_1_0_deck
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_0_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_0_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_0_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_1_0_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_0_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_1_0_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay_1_1_1_deck
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_1_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_1_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_1_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_1_1_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_1_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_1_1_back_wall
+Kd 0.114 0.169 0.227
+newmtl Bay_1_1_2_deck
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_2_lintel
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_2_pillar__1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_2_lamp__1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_1_2_pillar_1
+Kd 0.459 0.541 0.612
+newmtl Bay_1_1_2_lamp_1
+Kd 0.937 0.718 0.416
+newmtl Bay_1_1_2_back_wall
+Kd 0.114 0.169 0.227
+newmtl Gallery_section_1_0
+Kd 0.216 0.278 0.341
+newmtl Gallery_section_1_1
+Kd 0.216 0.278 0.341
+newmtl Gallery_section_1_2
+Kd 0.216 0.278 0.341
+newmtl Gallery_section_1_3
+Kd 0.216 0.278 0.341
+newmtl Gallery_section_1_4
+Kd 0.216 0.278 0.341
+newmtl Gallery_section_1_5
+Kd 0.216 0.278 0.341
+newmtl Traffic_tower_1
+Kd 0.216 0.278 0.341
+newmtl Tower_beacon_1
+Kd 0.937 0.718 0.416

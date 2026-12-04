@@ -8,10 +8,16 @@
 enum { PIXELS=SCENE_WIDTH*SCENE_HEIGHT, MAX_POINTS=8192, MAX_FACES=16384 };
 static const float near_plane=8;
 static const char *names[MESH_COUNT]={"cutter","raider","barge","station","cache","beacon",
-                                      "pulse","needle","kite","planet","moon"};
+                                      "pulse","needle","kite","planet","moon","station_core"};
 
 typedef struct { uint16_t index[3]; int8_t normal[3]; uint8_t rgb[3]; } Face;
-typedef struct { Vec *points; Face *faces; unsigned count, face_count; float radius; } Mesh;
+typedef struct {
+    Vec *points;
+    Face *faces;
+    unsigned count,face_count;
+    float radius;
+    Vec bounds_center,bounds_half;
+} Mesh;
 typedef struct { float x,y,z; } Projected;
 typedef struct { Vec view; Projected screen; } Vertex;
 
@@ -21,8 +27,12 @@ struct MeshScene {
     Mesh meshes[MESH_COUNT];
     Vertex *vertices;
     uint32_t *sky;
+    uint32_t *sky_cache;
     SkyStar *stars;
     unsigned sky_size,star_count;
+    Camera cached_camera;
+    Lens cached_lens;
+    bool sky_cached;
     uint32_t color[PIXELS];
     float depth[PIXELS];
 };
@@ -53,15 +63,20 @@ static bool load_mesh(FILE *file, Mesh *mesh, const char *name) {
     if (!mesh->points || !mesh->faces) return false;
     unsigned char bytes[12];
     float radius_squared=0;
+    Vec low=vec(INFINITY,INFINITY,INFINITY),high=vec(-INFINITY,-INFINITY,-INFINITY);
     for (unsigned i=0;i<mesh->count;i++) {
         if (fread(bytes,1,12,file)!=12) return false;
         Vec p=vec(coefficient(bytes),coefficient(bytes+4),coefficient(bytes+8));
         float distance=dot(p,p);
         if (!isfinite(distance) || distance>1e8f) return false;
         mesh->points[i]=p;
+        low=vec(fminf(low.x,p.x),fminf(low.y,p.y),fminf(low.z,p.z));
+        high=vec(fmaxf(high.x,p.x),fmaxf(high.y,p.y),fmaxf(high.z,p.z));
         if (distance>radius_squared) radius_squared=distance;
     }
     mesh->radius=sqrtf(radius_squared);
+    mesh->bounds_center=scale(add(low,high),.5f);
+    mesh->bounds_half=scale(sub(high,low),.5f);
     for (unsigned i=0;i<mesh->face_count;i++) {
         if (fread(bytes,1,12,file)!=12) return false;
         Face *face=&mesh->faces[i];
@@ -102,6 +117,7 @@ void mesh_scene_close(MeshScene *scene) {
     }
     free(scene->vertices);
     free(scene->sky);
+    free(scene->sky_cache);
     free(scene->stars);
     free(scene);
 }
@@ -145,6 +161,8 @@ bool mesh_load_sky(MeshScene *scene,const char *path) {
     scene->stars=stars;
     scene->sky_size=size;
     scene->star_count=star_count;
+    if (!scene->sky_cache) scene->sky_cache=malloc(sizeof(scene->color));
+    scene->sky_cached=false;
     return true;
 }
 
@@ -169,18 +187,18 @@ static uint32_t sample_sky(const MeshScene *scene,Vec ray) {
     return scene->sky[(face*size+row)*size+col];
 }
 
-void mesh_draw_sky(MeshScene *scene,Camera camera,Lens lens) {
-    if (!scene->sky) return;
+static void paint_sky(MeshScene *scene,Camera camera,Lens lens) {
     // Paint the diffuse cube at quarter resolution and project the authored stars
     // individually so points of light stay sharp through a loop.
     Vec across=scale(camera.right,4/lens.focal);
     Vec row=add(camera.forward,add(scale(camera.right,(2-lens.x)/lens.focal),
                                   scale(camera.up,(lens.y-2)/lens.focal)));
     Vec down=scale(camera.up,-4/lens.focal);
-    for (unsigned y=0;y<SCENE_HEIGHT;y+=4) {
+    int block_width=lens.right&~3;
+    for (int y=0;y<lens.bottom;y+=4) {
         Vec ray=row;
         uint32_t *line=scene->color+y*SCENE_WIDTH;
-        for (unsigned x=0;x<SCENE_WIDTH;x+=4) {
+        for (int x=0;x<block_width;x+=4) {
             uint32_t pixel=sample_sky(scene,ray);
             line[x]=pixel;
             line[x+1]=pixel;
@@ -190,8 +208,12 @@ void mesh_draw_sky(MeshScene *scene,Camera camera,Lens lens) {
             ray.y+=across.y;
             ray.z+=across.z;
         }
-        for (unsigned offset=1;offset<4;offset++)
-            memcpy(line+offset*SCENE_WIDTH,line,SCENE_WIDTH*sizeof(*line));
+        if (block_width<lens.right) {
+            uint32_t pixel=sample_sky(scene,ray);
+            for (int x=block_width;x<lens.right;x++) line[x]=pixel;
+        }
+        for (int offset=1;offset<4 && y+offset<lens.bottom;offset++)
+            memcpy(line+offset*SCENE_WIDTH,line,(size_t)lens.right*sizeof(*line));
         row.x+=down.x;
         row.y+=down.y;
         row.z+=down.z;
@@ -204,9 +226,37 @@ void mesh_draw_sky(MeshScene *scene,Camera camera,Lens lens) {
         float ratio=lens.focal/z;
         float x=lens.x+(v.x*camera.right.x+v.y*camera.right.y+v.z*camera.right.z)*ratio;
         float y=lens.y-(v.x*camera.up.x+v.y*camera.up.y+v.z*camera.up.z)*ratio;
-        if (x>=0 && x<SCENE_WIDTH && y>=0 && y<SCENE_HEIGHT)
+        if (x>=0 && x<lens.right && y>=0 && y<lens.bottom)
             scene->color[(int)y*SCENE_WIDTH+(int)x]=star->color;
     }
+}
+
+void mesh_draw_sky(MeshScene *scene,Camera camera,Lens lens) {
+    if (!scene->sky) return;
+    const Camera *cached=&scene->cached_camera;
+    const Lens *cached_lens=&scene->cached_lens;
+    if (scene->sky_cached && lens.focal==cached_lens->focal &&
+        lens.x==cached_lens->x && lens.y==cached_lens->y &&
+        lens.right==cached_lens->right && lens.bottom==cached_lens->bottom &&
+        !memcmp(&camera.forward,&cached->forward,sizeof(Vec)) &&
+        !memcmp(&camera.right,&cached->right,sizeof(Vec)) &&
+        !memcmp(&camera.up,&cached->up,sizeof(Vec))) {
+        memcpy(scene->color,scene->sky_cache,(size_t)lens.bottom*SCENE_WIDTH*sizeof(*scene->color));
+        return;
+    }
+    paint_sky(scene,camera,lens);
+    if (scene->sky_cache) {
+        memcpy(scene->sky_cache,scene->color,(size_t)lens.bottom*SCENE_WIDTH*sizeof(*scene->color));
+        scene->cached_camera=camera;
+        scene->cached_lens=lens;
+        scene->sky_cached=true;
+    }
+}
+
+void mesh_begin_flight(MeshScene *scene,Camera camera,Lens lens) {
+    memset(scene->depth,0,(size_t)lens.bottom*SCENE_WIDTH*sizeof(*scene->depth));
+    if (scene->sky) mesh_draw_sky(scene,camera,lens);
+    else memset(scene->color,0,sizeof(scene->color));
 }
 
 const uint32_t *mesh_pixels(const MeshScene *scene) { return scene->color; }
@@ -240,6 +290,49 @@ static uint32_t shade_face(const Face *face,Vec light) {
            ((unsigned)(green<255 ? green : 255)<<8)|(unsigned)(red<255 ? red : 255);
 }
 
+typedef struct { float x,step; } SpanEdge;
+
+static void raster_spans(MeshScene *scene,int x0,int x1,int y0,int y1,const Edge *edges,
+                         const float *weights,float depth,float depth_dx,float depth_dy,uint32_t color) {
+    SpanEdge left[3],right[3];
+    unsigned left_count=0,right_count=0;
+    for (unsigned i=0;i<3;i++) {
+        Edge e=edges[i];
+        if (e.x==0) continue;
+        float inverse=1/e.x;
+        SpanEdge boundary={(-.001f-weights[i])*inverse,-e.y*inverse};
+        if (e.x>0) left[left_count++]=boundary;
+        else right[right_count++]=boundary;
+    }
+    int width=x1-x0;
+    for (int y=y0;y<y1;y++) {
+        float start=0,end=width-1;
+        for (unsigned i=0;i<left_count;i++) {
+            if (left[i].x>start) start=left[i].x;
+            left[i].x+=left[i].step;
+        }
+        for (unsigned i=0;i<right_count;i++) {
+            if (right[i].x<end) end=right[i].x;
+            right[i].x+=right[i].step;
+        }
+        if (start<=end) {
+            int first=(int)start;
+            first+=start>first;
+            int last=(int)end;
+            int row=y*SCENE_WIDTH+x0;
+            float value=depth+first*depth_dx;
+            for (int x=first;x<=last;x++) {
+                if (value>scene->depth[row+x]) {
+                    scene->depth[row+x]=value;
+                    scene->color[row+x]=color;
+                }
+                value+=depth_dx;
+            }
+        }
+        depth+=depth_dy;
+    }
+}
+
 static void triangle(MeshScene *scene,Lens lens,Projected a,Projected b,Projected c,
                      const Face *face,Vec light) {
     Edge e0=edge(b,c),e1=edge(c,a),e2=edge(a,b);
@@ -266,6 +359,14 @@ static void triangle(MeshScene *scene,Lens lens,Projected a,Projected b,Projecte
     float w0=evaluate(e0,x0+.5f,y0+.5f),w1=evaluate(e1,x0+.5f,y0+.5f);
     float w2=evaluate(e2,x0+.5f,y0+.5f);
     float base_depth=w0*d0+w1*d1+w2*d2;
+    // Wide triangles benefit from solving edge coverage once per scanline.
+    // Short triangles stay on the low-overhead pixel path.
+    if (x1-x0>=12 && y1-y0>=2) {
+        const Edge edges[]={e0,e1,e2};
+        const float weights[]={w0,w1,w2};
+        raster_spans(scene,x0,x1,y0,y1,edges,weights,base_depth,depth_dx,depth_dy,color);
+        return;
+    }
     for (int y=y0;y<y1;y++) {
         int pixel=y*SCENE_WIDTH+x0;
         float a0=w0,a1=w1,a2=w2,depth=base_depth;
@@ -315,14 +416,32 @@ static Vec camera_axes(Camera camera,Vec v) {
     return vec(dot(v,camera.right),dot(v,camera.up),dot(v,camera.forward));
 }
 
+static bool outside_plane(Vec point,Vec right,Vec up,Vec forward,Vec half,Vec plane) {
+    float support=fabsf(dot(right,plane))*half.x+fabsf(dot(up,plane))*half.y+
+                  fabsf(dot(forward,plane))*half.z;
+    return dot(point,plane)<-support;
+}
+
 void mesh_draw(MeshScene *scene, MeshId id, Camera camera, Lens lens, Vec origin,
                float yaw,float pitch,float roll,float size) {
     mesh_draw_attitude(scene,id,camera,lens,origin,attitude_at(yaw,pitch),roll,size);
 }
 
 void mesh_draw_distant_sector(MeshScene *scene,Camera camera,Lens lens) {
-    mesh_draw(scene,PLANET_MESH,camera,lens,vec(5000,1980,10800),.15f,-.30f,.39f,14.4f);
-    mesh_draw(scene,MOON_MESH,camera,lens,vec(-5100,1420,9770),-.20f,0,0,14.0f);
+    // At orbital distances, moving across the port has no visible parallax.
+    // These camera-relative positions encode angular size and bearing.
+    camera.origin=vec(0,0,0);
+    mesh_draw(scene,PLANET_MESH,camera,lens,vec(5000,1980,10800),.15f,-.30f,.39f,10.5f);
+    mesh_draw(scene,MOON_MESH,camera,lens,vec(-5100,1420,9770),-.20f,0,0,7.5f);
+}
+
+void mesh_draw_breakwater(MeshScene *scene,Camera camera,Lens lens,Vec berth) {
+    mesh_draw(scene,STATION_MESH,camera,lens,breakwater_collar(berth),3.14159265f,0,0,2.25f);
+    mesh_draw(scene,STATION_CORE_MESH,camera,lens,breakwater_core(berth),0,0,0,1);
+}
+
+float mesh_radius(const MeshScene *scene,MeshId id) {
+    return scene->meshes[id].radius;
 }
 
 MeshId weapon_mesh(ItemId item) {
@@ -361,6 +480,15 @@ void mesh_draw_attitude(MeshScene *scene, MeshId id, Camera camera, Lens lens, V
     Vec right_view=scale(camera_axes(camera,right),size);
     Vec up_view=scale(camera_axes(camera,up),size);
     Vec forward_view=scale(camera_axes(camera,ahead),size);
+    if (id==STATION_CORE_MESH) {
+        Vec offset=mesh->bounds_center;
+        Vec midpoint=add(center,add(scale(right_view,offset.x),
+                         add(scale(up_view,offset.y),scale(forward_view,offset.z))));
+        const Vec planes[]={{lens.focal,0,lens.x-lens.left},{-lens.focal,0,lens.right-lens.x},
+                            {0,-lens.focal,lens.y-lens.top},{0,lens.focal,lens.bottom-lens.y}};
+        for (unsigned i=0;i<sizeof(planes)/sizeof(*planes);i++)
+            if (outside_plane(midpoint,right_view,up_view,forward_view,mesh->bounds_half,planes[i])) return;
+    }
 
     const Vec light={-.45f,.79f,-.41f};
     Vec local_light=scale(vec(dot(light,right),dot(light,up),dot(light,ahead)),1.0f/127);

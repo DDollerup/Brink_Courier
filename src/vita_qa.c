@@ -33,7 +33,7 @@ void vita_qa_frame(const Game *g, float seconds, unsigned buttons, float x, floa
     int bytes=snprintf(data,sizeof(data),
         "%u %d %d %d %d %.3f %.3f %.3f %.4f %.4f %.2f %.2f %.1f %.1f %.1f %d %d %d %u %.2f %.2f %.2f %.3f "
         "%.3f %.3f %.3f %.3f %.3f %.3f %.1f %.3f %.3f %.3f %.1f %.3f %.3f %.3f %.1f %.3f %.3f %.3f %d %u %.2f %d %.3f %.3f %.3f %.3f %.3f %d %d %.3f %d %.4f %.5f %.5f %.3f %.4f %.4f %.4f %.4f %.4f %.4f",
-        serial++,g->screen,g->stage,g->focus,g->target,g->position.x,g->position.y,g->position.z,
+        serial++,g->screen,g->stage,g->dealer_row,g->target,g->position.x,g->position.y,g->position.z,
         yaw,pitch,g->speed,g->throttle,g->hull,g->shield,g->escort_health,g->salvage,g->credits,g->cells,
         bits,x,y,elapsed>0 ? samples/elapsed : 0,worst*1000,
         g->cargo.x,g->cargo.y,g->cargo.z,g->barge.x,g->barge.y,g->barge.z,

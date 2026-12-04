@@ -6,12 +6,12 @@ if(BRINK_VITA AND NOT CMAKE_TOOLCHAIN_FILE)
     endif()
     set(CMAKE_TOOLCHAIN_FILE "$ENV{VITASDK}/share/vita.toolchain.cmake" CACHE FILEPATH "")
 endif()
-project(BrinkCourier VERSION 0.9.0 LANGUAGES C)
+project(BrinkCourier VERSION 0.18.0 LANGUAGES C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 find_package(SDL2 CONFIG REQUIRED)
-add_library(brink_game src/game.c src/flight.c src/checkpoint.c src/cutscene.c)
+add_library(brink_game src/game.c src/flight.c src/checkpoint.c src/cutscene.c src/title.c)
 target_include_directories(brink_game PUBLIC src)
 target_link_libraries(brink_game PUBLIC m)
 add_library(brink_mesh src/mesh.c)
@@ -29,14 +29,14 @@ if(BRINK_VITA)
     target_compile_definitions(brink-courier PRIVATE BRINK_VITA)
     # vita-elf-create appends module metadata before the writable segment.
     target_link_options(brink-courier PRIVATE "LINKER:--defsym=__sce_headroom=0x10000")
-    target_link_libraries(brink-courier PRIVATE SDL2::SDL2main SDL2::SDL2-static SceCtrl_stub SceIofilemgr_stub)
+    target_link_libraries(brink-courier PRIVATE SDL2::SDL2main SDL2::SDL2-static SceCtrl_stub SceIofilemgr_stub ScePower_stub)
     option(BRINK_VITA_QA "Record a local Vita hardware test trace" OFF)
     if(BRINK_VITA_QA)
         target_sources(brink-courier PRIVATE src/vita_qa.c)
         target_compile_definitions(brink-courier PRIVATE BRINK_VITA_QA)
     endif()
     vita_create_self(eboot.bin brink-courier)
-    vita_create_vpk(brink-courier.vpk BKCR00001 eboot.bin VERSION "01.09" NAME "Brink Courier"
+    vita_create_vpk(brink-courier.vpk BKCR00001 eboot.bin VERSION "01.18" NAME "Brink Courier"
         FILE "${VISUALS}" visuals.bin
         FILE "${MESHES}" meshes.bin
         FILE "${SKY}" sky.bin

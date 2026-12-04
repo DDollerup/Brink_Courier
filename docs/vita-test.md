@@ -1,8 +1,112 @@
 # PlayStation Vita Chapter 1 test
 
+## Version 01.18 title and saves
+
+The desktop integration test exercised Continue with the original checkpoint format, Start in an empty campaign slot, manual loading, option persistence, deletion cancellation, and confirmed deletion of both copies in a slot. It checked that the legacy save remained readable and that an unreadable slot could be removed. The main menu and load screen were checked in desktop renders.
+
+The standard 01.18 release was installed and launched on the Vita. All installed files matched the VPK and both existing checkpoint files matched their pre-install backups byte for byte.
+
+The Vita menu test used a separate directory seeded with copies of both original checkpoints. Vita controller inputs drove all six main-menu actions. Start rejected the occupied slot and created a new checkpoint. Continue loaded the legacy campaign and resumed the last-played campaign after relaunch. Manual Load restored the test campaign with its 70 credits and two repair cells. Leaving a paused flight showed a confirmation and resumed at the berth checkpoint after returning to the menu. Inverted pitch persisted after Exit and relaunch.
+
+Both deletion cancellation paths preserved Test Save 2. Confirming Delete removed both of its checkpoint files. Save 1 and Save 3 remained readable.
+
+## Version 01.17 Chapter 1 story
+
+The desktop integration run took 12:29 from launch to debrief at the fixed 60 Hz simulation rate. It checked the longer cinematics, radio triggers along the route, and the complete sortie through report filing. The briefing and cinematic subtitles were reviewed in desktop renders.
+
+## Version 01.16 Chapter 1 travel
+
+The desktop integration run took 11:09 from launch to debrief at the game's fixed 60 Hz simulation rate. It followed the marked route using boost and cruise, slowed for both arrival gates, disabled the drone, defended the freighter, recovered the recorder, docked, refitted, and filed the report. The integration test also checks that entering either arrival gate too fast leaves the waypoint active.
+
+The Vita replay covered 168.4 km and reached debrief in about 11:51 of wall-clock time, including a brief dockside test-script resumption after a stale telemetry sample. Peak boost was 215.2 m/s and cruise held 332.1 m/s on the long legs. Both arrival gates remained active at cruise speed and cleared below their 65 m/s and 95 m/s limits. Docking passed at 101.9 m and 0 m/s. The run finished with 185 credits, the Needle fitted, and both ships at full hull. The separate completion checkpoint passed its checksum.
+
+The display observer found no repeated frames across 363 dogfight, 4,431 outer-approach, and 553 close-approach refreshes, with phase boundaries excluded. The standard release was installed and relaunched. Its files matched the VPK, and both original player save slots matched their backups byte for byte.
+
+## Version 01.15 flight resolution
+
+The Vita build renders the flight scene at 450×255, up from 360×204. Both dimensions scale together, preserving the field of view, HUD alignment, and relative sizes of the Cutter, docking collar, and station. The 960×544 HUD, ship geometry, steering, and auto-leveling match 01.14.
+
+The Vita benchmark replayed the same recorded combat and approach views at four resolutions. The display observer sampled the framebuffer address after vertical blank. Transition boundaries were excluded.
+
+| Internal flight resolution | Dogfight repeats | Outer approach repeats | Close approach repeats |
+| --- | ---: | ---: | ---: |
+| 480×272 | 0 | 0 | 2 |
+| 450×255 | 0 | 0 | 0 |
+| 420×238 | 0 | 0 | 0 |
+| 360×204 | 0 | 0 | 0 |
+
+The full Chapter 1 run at 450×255 delivered a new frame on every measured refresh in the dogfight and both approach sections. All three desktop tests also passed.
+
+| Live flight section | New frames | Repeats |
+| --- | ---: | ---: |
+| Dogfight | 381 | 0 |
+| Outer approach | 333 | 0 |
+| Close approach | 677 | 0 |
+
+Docking succeeded at 105.7 m and 9.1 m/s. The run reached debrief with 185 credits, the Needle fitted, and both ships at full hull. The separate completion checkpoint passed its checksum. The standard release was installed and relaunched. Its files matched the VPK, and both original player save slots matched their backups byte for byte.
+
+## Version 01.14 rendering performance
+
+The renderer clips wide triangles to their covered spans, rejects off-screen station geometry with tighter bounds, and reuses the sky image at the same camera orientation. The Vita build requests a 444 MHz CPU clock and renders the 3D flight scene at 360×204, with the original field of view and full-resolution HUD. The freighter and station meshes, steering, and auto-leveling match 01.13.
+
+The hardware diagnostic run sent telemetry over Wi-Fi and sampled the framebuffer address on each vertical blank. After excluding phase transition boundaries, it measured a new frame on every refresh in the dogfight and both parts of the station approach.
+
+| Phase | New frames | Repeated frames |
+| --- | ---: | ---: |
+| Dogfight | 362 | 0 |
+| Outer station approach | 331 | 0 |
+| Close station approach | 665 | 0 |
+
+Docking succeeded at 98.1 m and 18.3 m/s. The run reached debrief with 185 credits, the Needle fitted, and both ships at full hull. The separate completion checkpoint passed its checksum. Desktop rendering, flight controls, and Chapter 1 tests also passed. After the run, the standard release was installed and relaunched. The installed files matched the VPK, and both original player save slots matched their backups byte for byte.
+
+## Version 01.13 freighter and station
+
+The physical Vita completed Chapter 1 with 185 credits, the Needle fitted, full Cutter hull, and 86% hauler integrity. The diagnostic run used Vita controller inputs sent via VitaCompanion and an isolated save. The dock request succeeded at 52.2 m and 0 m/s, and the recorder report advanced to the debrief.
+
+The Vita ambush capture shows the freighter's long cargo deck beside the Cutter and raiders. The stern view in flight makes it read shorter, with its twin drives still much larger than the fighters. The 533 m and 320 m approach captures show the Cutter in the foreground, the collar in the midground, and the freight terminal behind it. The instrumented close approach had a median of 40.1 fps across 88 samples within 570 m of the berth, excluding long capture frames.
+
+The file-transfer service stopped responding while the captures were being written. The Vita's game storage returned after a restart. All five captures were recovered, and the standard 01.13 release was reinstalled and relaunched. The installed files and both original player save slots matched their local copies byte for byte.
+
+## Version 01.12 station services
+
+The physical Vita completed Chapter 1 with 185 credits, the Needle fitted, full Cutter hull, and 58% hauler integrity. The run used Vita controller inputs sent via VitaCompanion and an isolated diagnostic save.
+
+- The directory opened the Outfitter and Cargo & Supplies with the D-pad and Cross. Circle returned to the directory, and Start opened Flight Operations.
+- Cargo & Supplies canceled an initial salvage quote without changing the balance, then sold the cargo seal once for 110 credits.
+- The Outfitter bought the Needle for 140 credits. The class 2 port mount rejected it and the class 3 center mount accepted it.
+- Flight Operations blocked the report before the sale and refit, then accepted it and saved the debrief.
+
+The standard 01.12 release was restored and relaunched. All installed files and both original player save slots matched their local copies byte for byte.
+
+## Version 01.11 approach scale
+
+The physical Vita completed Chapter 1 with 185 credits, the Needle fitted, full Cutter hull, and 72% hauler integrity. The diagnostic run closed on the training drone from 230 to 146 m and returned to Breakwater from 1,267 m before docking at 94 m.
+
+Vita framebuffer captures at the same camera heading showed the station and raider growing as the camera moved forward 440 m. The moon and planet sample regions matched byte for byte. The near station label could overlap the weapons panel in 01.11. The 01.12 station build moves the label to the other side of the marker when needed.
+
+## Version 01.10 shop and fitting
+
+The physical Vita reached the Chapter 1 debrief with full Cutter hull, 86% hauler integrity, 153 credits, and the Needle Repeater fitted. The run used VitaCompanion to send Vita button inputs and an instrumented build with a separate save directory. The completion checkpoint passed its checksum and recorded the fitted Needle and sold Kite.
+
+| Shop action | Result on Vita |
+| --- | --- |
+| Preview and cancel a Kite purchase | Kept the original 90 credits and empty center mount. |
+| Purchase and fit the Kite | Bought it for 64 credits and fitted it from the hold to the center mount at no charge. |
+| Buy and fit a Needle after docking | Paid 140 credits. The class 2 port mount rejected it and the class 3 center mount accepted it. |
+| Swap the Needle and Kite | Swapped in both directions. The displaced weapon returned to inventory and credits stayed at 121. |
+| Preview, cancel, and confirm resale | Square showed the resale quote. Circle preserved the spare Kite. Cross confirmed a second quote for 32 credits. |
+
+The standard 01.10 VPK was reinstalled and relaunched after the run. All installed package files and both original player save slots matched their local copies byte for byte.
+
 ## Version 01.09 distant scenery
 
 The local build renders a ringed planet and cratered moon behind Breakwater's flight and cutscene geometry. The renderer test verified that both bodies appear in the sector-facing view and leave the frame when the camera turns away. The flight-controls and Chapter 1 walkthrough tests passed, and the 01.09 VPK passed its archive check. These checks ran on the Deck.
+
+A physical Vita replay used the 01.09 game and assets with a separate diagnostic save. Both wing guns fired along the displaced crosshair and missed the locked training drone. The Kite launched along the centered crosshair before homing and reduced the drone from 42 to 10 hull. The Cutter cleared both raiders, recovered the recorder, docked, and reached debrief at full hull with 109 credits. The hauler survived at 65%.
+
+Framebuffer captures showed the ringed planet and cratered moon as distinct background shapes in flight. They also showed the Needle and Kite alternately fitted on the center hardpoint, with the other weapon in the hold. The completion checkpoint recorded the Needle fitted and the Kite in the hold. The instrumented escort median was 48.84 fps.
+
+The installed release matched the 01.09 VPK and was relaunched after the test. Both original save slots matched their pre-test backups byte for byte.
 
 ## Version 01.08 mounted weapons
 

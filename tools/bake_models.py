@@ -67,14 +67,20 @@ def raider():
 
 def barge():
     d = Design()
-    d.box("Keel", [0,0,0], [24,96,12], dark)
-    d.box("Bridge", [0,37,8], [32,18,14], steel)
-    d.box("Bridge glazing", [0,47,10], [26,3,7], ice)
+    d.plate("Load-bearing keel", [(-55,-231),(55,-231),(49,183),(25,252),(-25,252),(-49,183)],
+            -22, 38, dark)
+    d.box("Fore bridge", [0,196,24], [76,53,28], steel)
+    d.box("Bridge glazing", [0,223,27], [54,4,8], ice)
+    d.box("Aft engineering", [0,-201,11], [118,66,45], steel)
     for side in (-1,1):
-        for row in (-1,1):
-            d.box(f"Cargo {side} {row}", [side*20,row*17,2], [17,30,19], amber)
-            d.box(f"Tie rail {side} {row}", [side*22,row*17,12], [4,27,3], steel)
-        d.tube(f"Drive {side}", [side*10,-55,0], 6, 23, "Y", steel)
+        d.box(f"Container spine {side}", [side*62,-15,2], [27,314,26], steel)
+        for row in range(5):
+            y = -145 + row*65
+            d.box(f"Cargo block {side} {row}", [side*55,y,12], [57,55,34], amber)
+            d.box(f"Clamp beam {side} {row}", [side*77,y,30], [5,55,5], steel)
+        d.tube(f"Main drive {side}", [side*36,-264,0], 20, 32, "Y", dark)
+        d.tube(f"Drive glazing {side}", [side*36,-267,0], 13, 4, "Y", ice)
+        d.box(f"Landing lamps {side}", [side*47,204,9], [12,7,9], ice)
     return d
 
 
@@ -89,6 +95,42 @@ def station():
     for side in (-1,1):
         d.box(f"Approach light {side}", [side*32,-16,8], [5,3,16], ice)
         d.box(f"Service module {side}", [side*50,1,34], [29,42,13], steel)
+    return d
+
+
+def station_core():
+    d = Design()
+    d.box("Transfer hub", [0,0,0], [934,1070,510], "#4d6074")
+    d.box("Command deck", [0,-160,322], [748,410,142], steel)
+    d.box("Operations glazing", [0,46,325], [624,12,24], ice)
+    for i, z in enumerate((-133,-10,113,225)):
+        d.box(f"Hub deck {i}", [0,540,z], [874,45,33], dark)
+        for column, x in enumerate((-332,-202,-72,72,202,332)):
+            d.box(f"Hub window {i} {column}", [x,565,z+1], [92,7,8], ice)
+    d.box("Truss and utilities", [0,-20,-64], [3750,330,174], steel)
+    d.box("Approach spine", [-610,1124,-120], [97,1382,46], dark)
+    for i, y in enumerate((560,800,1040,1280,1520,1760)):
+        d.box(f"Pier truss {i}", [-610,y,-101], [138,42,38], steel)
+        d.box(f"Pier lamp {i}", [-610,y,-80], [64,12,7], ice)
+    for side in (-1,1):
+        x = side*1242
+        d.box(f"Freight terminal {side}", [x,-55,12], [1375,685,476], dark)
+        d.box(f"Habitat gallery {side}", [x,-125,318], [1270,510,139], steel)
+        d.box(f"Gallery windows {side}", [x,134,323], [1100,12,24], ice)
+        for line, z in enumerate((-126,104)):
+            for col, dx in enumerate((-444,0,444)):
+                bay = f"Bay {side} {line} {col}"
+                px = x+dx
+                d.box(bay+" deck", [px,382,z-81], [414,305,25], steel)
+                d.box(bay+" lintel", [px,405,z+84], [410,275,28], steel)
+                for post in (-1,1):
+                    d.box(bay+f" pillar {post}", [px+post*188,449,z], [35,193,166], steel)
+                    d.box(bay+f" lamp {post}", [px+post*142,538,z-67], [31,16,10], amber)
+                d.box(bay+" back wall", [px,283,z], [346,10,153], "#1d2b3a")
+        for i, dx in enumerate((-530,-318,-106,106,318,530)):
+            d.box(f"Gallery section {side} {i}", [x+dx,146,323], [12,11,45], dark)
+        d.tube(f"Traffic tower {side}", [side*1630,-220,350], 81, 212, "Z", dark)
+        d.tube(f"Tower beacon {side}", [side*1630,-220,552], 46, 26, "Z", amber)
     return d
 
 
@@ -185,8 +227,9 @@ def moon():
 DESIGNS = {"cutter": cutter, "raider": raider, "barge": barge,
            "station": station, "cache": cache, "beacon": beacon,
            "pulse": pulse, "needle": needle, "kite": kite,
-           "planet": planet, "moon": moon}
-RUNTIME_CHORD = {"pulse": "4", "needle": "4", "kite": "4", "planet": "24", "moon": "48"}
+           "planet": planet, "moon": moon, "station_core": station_core}
+RUNTIME_CHORD = {"pulse": "4", "needle": "4", "kite": "4", "planet": "24", "moon": "48",
+                 "barge": "32", "station_core": "80"}
 
 
 def main():

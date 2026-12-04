@@ -19,7 +19,7 @@ cmake -S . -B build-vita -G Ninja -DBRINK_VITA=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-vita
 ```
 
-The VPK includes its visual and mesh packs and font notice. Save slots are under `ux0:/data/BrinkCourier`. The two slots retain the last complete docked state if the next write is interrupted. Accepting replay on the debrief starts a new run.
+The VPK includes its visual and mesh packs and font notice. Campaigns are saved under `ux0:/data/BrinkCourier`. Each of the three campaign slots has a rotating pair of checkpoints for interrupted-write recovery. Save 1 reads the original checkpoint filenames.
 
 ## Desktop build and walkthrough
 
@@ -56,11 +56,19 @@ ctest --test-dir build-host --output-on-failure
 
 In sight steering, move the reticle where you want the ship to turn. Hold the stick up or down for a full vertical loop. Release it and the ship eases its roll toward the sector horizon while holding its heading. Tracking a contact gives you a hexagonal lead marker. Move the reticle onto that marker to intercept a moving ship. Engine cut preserves your course while you turn, and cruise builds speed after a brief charge. Braking, reversing, or boosting cancels cruise.
 
-In the service berth, D-pad Left selects the dealer and Right selects the ship's hardpoints. Up and Down move within the selected panel. For a paid weapon, Cross buys it into the hold first. Cross again to fit it to the selected hardpoint. The Needle needs the center class 3 mount. In the hardpoints panel, Cross fits a spare Pulse and Square stows the mounted weapon. Square on the corresponding dealer row sells a spare Needle or Kite. In flight, select a hardpoint with Up or Down in the weapons panel, toggle it with Cross, and close the panel with Circle.
+On the main menu, use D-pad Up and Down to move, Cross to select, and Circle to go back. Start creates a campaign in an empty slot. Continue opens the last-played campaign, and Load lets you pick a slot. Delete asks for confirmation before removing a campaign. Options saves the pitch direction and lists the Vita flight controls. Select returns to the main menu from the berth or pause screen. Returning from a paused flight asks for confirmation because campaign checkpoints are stored at the berth.
+
+Chapter 1 takes the Cutter about 170 km along the marked outbound and return routes. Boost is useful while clearing Breakwater. Use Select for cruise between relays, then drop below 65 m/s at the training range and 95 m/s at the port approach. The final docking request still requires a speed under 54 m/s within 155 m of the berth.
+
+At Breakwater, use D-pad Up and Down and Cross to open the Outfitter, Cargo & Supplies, or Flight Operations. Circle returns to the directory. Start opens Flight Operations for launch or the recorder report.
+
+In the Outfitter and Cargo & Supplies, D-pad Left and Right move between inventory, the transaction, and dealer stock. Up and Down browse the lists. Cross selects a hardpoint or opens a transaction, then confirms the action in the middle. Buying a weapon puts it in the hold, ready to fit to the selected hardpoint. The Needle needs the center class 3 mount. Select a mounted weapon to stow it, or use Square in a spare weapon's transaction to switch between fitting and resale when available.
+
+In flight, select a hardpoint with Up or Down in the weapons panel, toggle it with Cross, and close the panel with Circle.
 
 The Cutter starts with two Pulse Repeaters and an empty center mount. Fitted weapons are visible on the ship, and the dealer shows the selected weapon beside the ship preview. The barrels pivot toward the moving reticle and energy fire draws from its own rechargeable reserve. The Kite uses purchased rounds and requires the reticle near a tracked contact. It leaves the launcher along the reticle line before homing. Shields rebuild after collapsing. A shield battery restores shield charge, and a repair cell restores hull.
 
-The rendering test checks all eleven meshes, the distant planet and moon, fitted-weapon swaps, continuous rotation, depth order, and near-plane clipping. The flight test checks aim-to-muzzle alignment, missile launch and tracking, momentum, strafe, reverse, cruise, and projectile hits. The integration test flies the tutorial to debrief and exercises the sale, equipment purchases and swaps, lost-sortie retry, and interrupted-save recovery. Desktop SDL game controllers also map to the equivalent buttons.
+The rendering test checks all twelve meshes, freighter and station scale, the distant planet and moon, fitted-weapon swaps, continuous rotation, depth order, and near-plane clipping. The flight test checks aim-to-muzzle alignment, missile launch and tracking, momentum, strafe, reverse, cruise, and projectile hits. The integration test flies the tutorial to debrief and exercises the sale, equipment purchases and swaps, lost-sortie retry, and interrupted-save recovery. Desktop SDL game controllers also map to the equivalent buttons.
 
 ## Rebuild the visuals
 

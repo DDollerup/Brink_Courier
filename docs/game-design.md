@@ -8,9 +8,9 @@ Start at a service berth. Read the job and route, spend credits on the ship or c
 
 The Brinks are a chain of isolated systems connected by the Meridian’s jump relays. The **Meridian Authority** licenses lanes and maintains the network. The **Morrow Union** operates tugs, repair yards, and cooperatives at the edge of the network. The **Ash Fleet** grew from relief crews stranded by a closure and now raids the convoy lanes. Their motives overlap with the pilot’s at first. The conflict centers on which settlements stay connected and who gets to decide.
 
-- **Pilot Vale** is a debt-burdened courier with a secondhand Kestrel and a license limited to the yard.
+- **Pilot Vale** is a former Breakwater tug pilot whose secondhand Kestrel still has a payment attached. A yard-only permit keeps them from earning off-port courier work until they pass a check ride.
 - **Tamsin Rye** is Breakwater’s dispatch chief. She signed past closure orders and knows how to preserve evidence.
-- **Orel Sen** hauls industrial supplies across the Brinks. He becomes the first witness and later organizes the relief convoy.
+- **Orel Sen** captains the Union feeder freighter Plover. His first delivery carries water pumps for Morrow. He becomes the first witness and later organizes the relief convoy.
 - **Iona Pell** authored a safety override now used to divert legal traffic. She holds the second signature required to change it.
 - **Marshal Sable Venn** enforces the closures and profits from routing contracts awarded to her concession.
 
@@ -37,20 +37,20 @@ The Brinks are a chain of isolated systems connected by the Meridian’s jump re
 
 ## Chapter 1 tutorial
 
-The target play time is 10–15 minutes on a first playthrough. Vale starts at Breakwater with 90 credits, 100 hull, a 75-point shield, a yard drive, two Pulse Repeaters, an empty center mount, one repair cell, and one shield battery. Tamsin clears a certification course along a blue industrial dock. Orel interrupts the radio with two real hostile contacts. The fight leaves Orel’s recorder and an export seal in Vale’s hands. Beyond the tutorial, the second signature drives Chapter 2.
+The target play time is 10–15 minutes with cruise on the long legs. The outbound and return waypoints mark about 170 km of route. Vale starts at Breakwater with 90 credits, 100 hull, a 75-point shield, a yard drive, two Pulse Repeaters, an empty center mount, one repair cell, and one shield battery. The paid certification keeps the Kestrel working and earns Vale a courier endorsement. Orel's scheduled water-pump delivery crosses the training route. Two raiders demand a specific pallet and fire when Orel asks for their customs code. Vale defends the ship, then takes custody of a receipt that claims the pallet passed through the closed Oxbow lane. Vale commits to taking a witness copy to Morrow Yard, where an independent ledger can check the second stamp.
 
 | Beat | Trigger and player action | Teaching and completion |
 | --- | --- | --- |
-| 1 · Service berth | Cross on **Launch**. The first screen shows cargo capacity, credits, fitted gear, and upgrade costs. | D-pad focus and a consistent Cross action. The player can browse or buy a cell before launch. |
+| 1 · Service berth | Read the berth deadline, check ride and payout at Flight Operations, then press Cross on **Launch**. | D-pad focus and a consistent Cross action. The player can browse or buy a cell before launch. |
 | 2 · Clear the pier | Move the left stick, raise the throttle with D-pad Up, and hold L briefly. | Steering, speed, and boost. Tamsin’s cue persists as the active objective until each input has registered. |
-| 3 · Yard beacon | Fly to the amber diamond and enter its 108 m volume. | Navigation and range readout. The off-screen bearing points back to the objective. |
+| 3 · Outbound survey | Clear the pier buoy 3.3 km out, pass the range and edge relays in order, and enter the training range under 65 m/s. | Boost on departure, use cruise between relays, read kilometre ranges, and brake into the training area. |
 | 4 · Drone certification | Put the moving sight over the stationary drone and hold R for three clean paired volleys. Cross can track the drone for practice. | Timed projectiles, aiming, and independent tracking. The drone has 42 hull. |
 | 5 · Defend Orel | Aim at and destroy two incoming raiders. The first pressures the freighter. The second engages Vale inside 470 m and otherwise pressures the freighter. | Switch targets, track shield/hull, brake to turn in place, and decide when to spend a repair cell. Lose if either critical ship reaches zero hull. |
 | 6 · Retrieve evidence | Approach the amber recorder marker, slow under 48 m/s, and press Cross within 100 m. | Context action and reserved mission cargo. One seal enters the hold. The berth reserves the fourth hold unit for recovery before launch. |
-| 7 · Dock | Follow the berth marker to Breakwater, slow under 54 m/s, and press Cross within 155 m. | Return navigation and docking. The contract pays 125 credits and the berth restores hull and shield. |
-| 8 · Settle and refit | Sell the seal for 110 credits and fit a weapon, shield, or drive upgrade. File the report on the top dealer row. | Purchase a weapon into the hold, then fit it to a compatible hardpoint. The Needle uses the center class 3 mount. One upgrade must be fitted when the report is filed. |
+| 7 · Return and dock | Follow the return relay, enter the port approach under 95 m/s, then slow under 54 m/s and press Cross within 155 m of the berth. | Travel at cruise speed out in the sector, reduce throttle as Breakwater fills the view, and brake at the collar. The contract pays 125 credits and the berth restores hull and shield. |
+| 8 · Settle and refit | Sell the tag into bonded custody for 110 credits in Cargo & Supplies, then fit an upgrade at the Outfitter. Open Flight Operations with Start and file the report with Cross. | Purchase a weapon into the hold, then fit it to a compatible hardpoint. The Needle uses the center class 3 mount. One upgrade must be fitted when the report is filed. The recorder retains the signed transit data. |
 
-Five real-time cutscenes frame the certification launch, Orel’s ambush, the recorder ejection, Vale’s return to port, and the report that sends Vale to Morrow Yard. The [Chapter 1 screenplay](chapter-one-screenplay.md) specifies each line, camera beat, and gameplay handoff.
+Five real-time cutscenes frame the certification launch, Orel’s ambush, the recorder ejection, Vale’s return to port, and the report that sends Vale to Morrow Yard. In-flight radio introduces the Plover before the attack and connects the two trips without interrupting flight. The [Chapter 1 screenplay](chapter-one-screenplay.md) includes the story treatment, dialogue, camera beats, and gameplay handoffs.
 
 A lost sortie retries from launch. Pause freezes simulation and offers pitch inversion. Docked progress stores credits, hold, fitted parts, sale status, and the chapter completion flag. The tutorial is designed around the left stick, D-pad, and face and shoulder buttons. Touch and right-stick input are optional candidates for later features.
 

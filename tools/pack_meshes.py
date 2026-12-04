@@ -1,12 +1,13 @@
 """Pack the triangulated Solid Craft OBJ and MTL exports for the Vita renderer."""
 from pathlib import Path
+from itertools import product
 from math import hypot
 import struct
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "art/models"
 MESHES = ("cutter", "raider", "barge", "station", "cache", "beacon",
-          "pulse", "needle", "kite", "planet", "moon")
+          "pulse", "needle", "kite", "planet", "moon", "station_core")
 
 
 def material_colors(path):
@@ -35,14 +36,46 @@ def flat_normal(a, b, c):
     return tuple(n/magnitude for n in normal)
 
 
+def pack_face(vertices, indices, color):
+    normal = flat_normal(*(vertices[i] for i in indices))
+    if normal is not None:
+        return (*indices, *(round(n*127) for n in normal), *color)
+
+
+def compact_box(vertices, faces):
+    """Keep the original corners of an axis-aligned rectangular CAD body."""
+    if not faces or len({face[6:] for face in faces}) != 1:
+        return faces
+    points = {vertices[i]: i for face in faces for i in face[:3]}
+    extents = [(min(axis), max(axis)) for axis in zip(*points)]
+    corners = list(product(*extents))
+    if len(set(corners)) != 8 or not all(corner in points for corner in corners):
+        return faces
+    for face in faces:
+        p, q, r = (vertices[i] for i in face[:3])
+        if not any(p[a] == q[a] == r[a] and p[a] in extents[a] for a in range(3)):
+            return faces
+    quads = ((0,1,3,2), (4,6,7,5), (0,4,5,1), (2,3,7,6), (0,2,6,4), (1,5,7,3))
+    color = faces[0][6:]
+    simplified = []
+    for quad in quads:
+        a, b, c, d = (points[corners[i]] for i in quad)
+        simplified.extend((pack_face(vertices, (a,b,c), color), pack_face(vertices, (a,c,d), color)))
+    return simplified
+
+
 def mesh(name):
     colors = material_colors(MODELS / f"{name}.mtl")
-    vertices, faces = [], []
+    vertices, faces, body = [], [], []
+    compact = name in ("station_core", "barge")
     for line in (MODELS / f"{name}.obj").read_text().splitlines():
         fields = line.split()
         if not fields:
             continue
-        if fields[0] == "v":
+        if compact and fields[0] == "o":
+            faces.extend(compact_box(vertices, body))
+            body = []
+        elif fields[0] == "v":
             vertices.append(point_in_game_axes(fields[1:4]))
         elif fields[0] == "usemtl":
             color = colors[fields[1]]
@@ -53,9 +86,17 @@ def mesh(name):
             if not all(0 <= i < len(vertices) for i in (a,b,c)):
                 raise ValueError(f"{name} contains an invalid vertex index")
             # Exchanging CAD Y and Z reverses handedness.
-            normal = flat_normal(vertices[a],vertices[c],vertices[b])
-            if normal is not None:
-                faces.append((a,c,b,*(round(n*127) for n in normal),*color))
+            face = pack_face(vertices, (a,c,b), color)
+            if face is not None:
+                body.append(face)
+    if compact:
+        faces.extend(compact_box(vertices, body))
+        used = sorted({i for face in faces for i in face[:3]})
+        remap = {i: new for new, i in enumerate(used)}
+        vertices = [vertices[i] for i in used]
+        faces = [(*(remap[i] for i in face[:3]), *face[3:]) for face in faces]
+    else:
+        faces = body
     if not vertices or not faces or len(vertices)>65535 or len(faces)>65535:
         raise ValueError(f"invalid mesh size for {name}")
     return vertices, faces
