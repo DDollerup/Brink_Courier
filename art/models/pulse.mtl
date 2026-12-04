@@ -1,0 +1,11 @@
+# SolidCraft material library
+newmtl Mount_shoe
+Kd 0.216 0.278 0.341
+newmtl Receiver
+Kd 0.459 0.541 0.612
+newmtl Barrel
+Kd 0.216 0.278 0.341
+newmtl Muzzle_collar
+Kd 0.937 0.718 0.416
+newmtl Receiver_stripe
+Kd 0.937 0.718 0.416

@@ -1,0 +1,17 @@
+# SolidCraft material library
+newmtl Outer_collar
+Kd 0.459 0.541 0.612
+newmtl Dorsal_span
+Kd 0.216 0.278 0.341
+newmtl Ventral_counterweight
+Kd 0.937 0.718 0.416
+newmtl Navigation_pylon
+Kd 0.459 0.541 0.612
+newmtl Approach_light__1
+Kd 0.529 0.910 0.898
+newmtl Service_module__1
+Kd 0.459 0.541 0.612
+newmtl Approach_light_1
+Kd 0.529 0.910 0.898
+newmtl Service_module_1
+Kd 0.459 0.541 0.612

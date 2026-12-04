@@ -1,0 +1,13 @@
+# SolidCraft material library
+newmtl Survey_ring
+Kd 0.459 0.541 0.612
+newmtl Receiver__1
+Kd 0.216 0.278 0.341
+newmtl Guide_light__1
+Kd 0.937 0.718 0.416
+newmtl Receiver_1
+Kd 0.216 0.278 0.341
+newmtl Guide_light_1
+Kd 0.937 0.718 0.416
+newmtl Transmitter
+Kd 0.529 0.910 0.898

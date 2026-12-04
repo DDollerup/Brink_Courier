@@ -1,0 +1,4 @@
+/build*/
+/assets/runtime/
+__pycache__/
+*.sc.bak

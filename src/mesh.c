@@ -1,0 +1,388 @@
+#include "mesh.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { PIXELS=SCENE_WIDTH*SCENE_HEIGHT, MAX_POINTS=8192, MAX_FACES=16384 };
+static const float near_plane=8;
+static const char *names[MESH_COUNT]={"cutter","raider","barge","station","cache","beacon",
+                                      "pulse","needle","kite","planet","moon"};
+
+typedef struct { uint16_t index[3]; int8_t normal[3]; uint8_t rgb[3]; } Face;
+typedef struct { Vec *points; Face *faces; unsigned count, face_count; float radius; } Mesh;
+typedef struct { float x,y,z; } Projected;
+typedef struct { Vec view; Projected screen; } Vertex;
+
+typedef struct { Vec direction; uint32_t color; } SkyStar;
+
+struct MeshScene {
+    Mesh meshes[MESH_COUNT];
+    Vertex *vertices;
+    uint32_t *sky;
+    SkyStar *stars;
+    unsigned sky_size,star_count;
+    uint32_t color[PIXELS];
+    float depth[PIXELS];
+};
+
+static uint32_t little(const unsigned char *p, unsigned bytes) {
+    uint32_t value=0;
+    for (unsigned i=0;i<bytes;i++) value|=(uint32_t)p[i]<<(8*i);
+    return value;
+}
+
+static float coefficient(const unsigned char *p) {
+    uint32_t bits=little(p,4);
+    float number;
+    memcpy(&number,&bits,4);
+    return number;
+}
+
+static bool load_mesh(FILE *file, Mesh *mesh, const char *name) {
+    unsigned char header[20];
+    if (fread(header,1,20,file)!=20 || !memchr(header,0,16) ||
+        strcmp((const char *)header,name)!=0) return false;
+    mesh->count=little(header+16,2);
+    mesh->face_count=little(header+18,2);
+    if (!mesh->count || mesh->count>MAX_POINTS ||
+        !mesh->face_count || mesh->face_count>MAX_FACES) return false;
+    mesh->points=calloc(mesh->count,sizeof(*mesh->points));
+    mesh->faces=calloc(mesh->face_count,sizeof(*mesh->faces));
+    if (!mesh->points || !mesh->faces) return false;
+    unsigned char bytes[12];
+    float radius_squared=0;
+    for (unsigned i=0;i<mesh->count;i++) {
+        if (fread(bytes,1,12,file)!=12) return false;
+        Vec p=vec(coefficient(bytes),coefficient(bytes+4),coefficient(bytes+8));
+        float distance=dot(p,p);
+        if (!isfinite(distance) || distance>1e8f) return false;
+        mesh->points[i]=p;
+        if (distance>radius_squared) radius_squared=distance;
+    }
+    mesh->radius=sqrtf(radius_squared);
+    for (unsigned i=0;i<mesh->face_count;i++) {
+        if (fread(bytes,1,12,file)!=12) return false;
+        Face *face=&mesh->faces[i];
+        for (int j=0;j<3;j++) {
+            face->index[j]=little(bytes+2*j,2);
+            if (face->index[j]>=mesh->count) return false;
+        }
+        memcpy(face->normal,bytes+6,3);
+        memcpy(face->rgb,bytes+9,3);
+    }
+    return true;
+}
+
+MeshScene *mesh_scene_open(const char *path) {
+    FILE *file=fopen(path,"rb");
+    if (!file) return NULL;
+    MeshScene *scene=calloc(1,sizeof(*scene));
+    unsigned char header[8];
+    bool good=scene && fread(header,1,8,file)==8 && !memcmp(header,"BCM1",4)
+                    && little(header+4,4)==MESH_COUNT;
+    unsigned largest=0;
+    for (int i=0;good && i<MESH_COUNT;i++) {
+        good=load_mesh(file,&scene->meshes[i],names[i]);
+        if (scene->meshes[i].count>largest) largest=scene->meshes[i].count;
+    }
+    if (good && fgetc(file)==EOF) scene->vertices=calloc(largest,sizeof(*scene->vertices));
+    fclose(file);
+    if (scene && scene->vertices) return scene;
+    mesh_scene_close(scene);
+    return NULL;
+}
+
+void mesh_scene_close(MeshScene *scene) {
+    if (!scene) return;
+    for (int i=0;i<MESH_COUNT;i++) {
+        free(scene->meshes[i].points);
+        free(scene->meshes[i].faces);
+    }
+    free(scene->vertices);
+    free(scene->sky);
+    free(scene->stars);
+    free(scene);
+}
+
+void mesh_scene_clear(MeshScene *scene) {
+    memset(scene->color,0,sizeof(scene->color));
+    memset(scene->depth,0,sizeof(scene->depth));
+}
+
+bool mesh_load_sky(MeshScene *scene,const char *path) {
+    FILE *file=fopen(path,"rb");
+    if (!file) return false;
+    unsigned char header[8];
+    bool good=fread(header,1,8,file)==8 && !memcmp(header,"BCS2",4);
+    unsigned size=good?little(header+4,2):0;
+    unsigned star_count=good?little(header+6,2):0;
+    uint32_t *pixels=NULL;
+    SkyStar *stars=NULL;
+    if (size>=16 && size<=256 && star_count>0 && star_count<=4096) {
+        size_t count=6u*size*size;
+        pixels=malloc(count*sizeof(*pixels));
+        stars=calloc(star_count,sizeof(*stars));
+        good=pixels && stars && fread(pixels,sizeof(*pixels),count,file)==count;
+        for (unsigned i=0;good && i<star_count;i++) {
+            unsigned char bytes[16];
+            good=fread(bytes,1,16,file)==16;
+            if (good) {
+                Vec v=vec(coefficient(bytes),coefficient(bytes+4),coefficient(bytes+8));
+                float magnitude=dot(v,v);
+                good=magnitude>.99f && magnitude<1.01f;
+                stars[i]=(SkyStar){v,little(bytes+12,4)};
+            }
+        }
+        good=good && fgetc(file)==EOF;
+    } else good=false;
+    fclose(file);
+    if (!good) { free(pixels); free(stars); return false; }
+    free(scene->sky);
+    free(scene->stars);
+    scene->sky=pixels;
+    scene->stars=stars;
+    scene->sky_size=size;
+    scene->star_count=star_count;
+    return true;
+}
+
+static uint32_t sample_sky(const MeshScene *scene,Vec ray) {
+    float x=fabsf(ray.x), y=fabsf(ray.y), z=fabsf(ray.z), u,v,dominant;
+    unsigned face;
+    if (x>=y && x>=z) {
+        face=ray.x>0?0:1; u=ray.x>0?-ray.z:ray.z; v=-ray.y; dominant=x;
+    } else if (y>=z) {
+        face=ray.y>0?2:3; u=ray.x; v=ray.y>0?ray.z:-ray.z; dominant=y;
+    } else {
+        face=ray.z>0?4:5; u=ray.z>0?ray.x:-ray.x; v=-ray.y; dominant=z;
+    }
+    unsigned size=scene->sky_size;
+    float factor=(size*.5f)/dominant;
+    int col=(int)(u*factor+size*.5f);
+    int row=(int)(v*factor+size*.5f);
+    if (col<0) col=0;
+    if (row<0) row=0;
+    if ((unsigned)col>=size) col=(int)size-1;
+    if ((unsigned)row>=size) row=(int)size-1;
+    return scene->sky[(face*size+row)*size+col];
+}
+
+void mesh_draw_sky(MeshScene *scene,Camera camera,Lens lens) {
+    if (!scene->sky) return;
+    // Paint the diffuse cube at quarter resolution and project the authored stars
+    // individually so points of light stay sharp through a loop.
+    Vec across=scale(camera.right,4/lens.focal);
+    Vec row=add(camera.forward,add(scale(camera.right,(2-lens.x)/lens.focal),
+                                  scale(camera.up,(lens.y-2)/lens.focal)));
+    Vec down=scale(camera.up,-4/lens.focal);
+    for (unsigned y=0;y<SCENE_HEIGHT;y+=4) {
+        Vec ray=row;
+        uint32_t *line=scene->color+y*SCENE_WIDTH;
+        for (unsigned x=0;x<SCENE_WIDTH;x+=4) {
+            uint32_t pixel=sample_sky(scene,ray);
+            line[x]=pixel;
+            line[x+1]=pixel;
+            line[x+2]=pixel;
+            line[x+3]=pixel;
+            ray.x+=across.x;
+            ray.y+=across.y;
+            ray.z+=across.z;
+        }
+        for (unsigned offset=1;offset<4;offset++)
+            memcpy(line+offset*SCENE_WIDTH,line,SCENE_WIDTH*sizeof(*line));
+        row.x+=down.x;
+        row.y+=down.y;
+        row.z+=down.z;
+    }
+    for (unsigned i=0;i<scene->star_count;i++) {
+        const SkyStar *star=&scene->stars[i];
+        Vec v=star->direction;
+        float z=v.x*camera.forward.x+v.y*camera.forward.y+v.z*camera.forward.z;
+        if (z<.45f) continue;
+        float ratio=lens.focal/z;
+        float x=lens.x+(v.x*camera.right.x+v.y*camera.right.y+v.z*camera.right.z)*ratio;
+        float y=lens.y-(v.x*camera.up.x+v.y*camera.up.y+v.z*camera.up.z)*ratio;
+        if (x>=0 && x<SCENE_WIDTH && y>=0 && y<SCENE_HEIGHT)
+            scene->color[(int)y*SCENE_WIDTH+(int)x]=star->color;
+    }
+}
+
+const uint32_t *mesh_pixels(const MeshScene *scene) { return scene->color; }
+
+static Projected project_vertex(Vec view, Lens lens) {
+    float depth=1/view.z;
+    float scale=lens.focal*depth;
+    return (Projected){lens.x+view.x*scale,lens.y-view.y*scale,depth};
+}
+
+typedef struct { float x,y,c; } Edge;
+
+static Edge edge(Projected a, Projected b) {
+    float x=a.y-b.y, y=b.x-a.x;
+    return (Edge){x,y,-x*a.x-y*a.y};
+}
+
+static float evaluate(Edge edge,float x,float y) { return edge.x*x+edge.y*y+edge.c; }
+
+static int pixel_bound(float coordinate) {
+    float edge_at_center=coordinate-.5f;
+    int whole=(int)edge_at_center;
+    return whole+(edge_at_center>whole);
+}
+
+static uint32_t shade_face(const Face *face,Vec light) {
+    float diffuse=light.x*face->normal[0]+light.y*face->normal[1]+light.z*face->normal[2];
+    float level=.47f+.58f*(diffuse>0 ? diffuse : 0);
+    float red=face->rgb[0]*level,green=face->rgb[1]*level,blue=face->rgb[2]*level;
+    return 0xff000000u|((unsigned)(blue<255 ? blue : 255)<<16)|
+           ((unsigned)(green<255 ? green : 255)<<8)|(unsigned)(red<255 ? red : 255);
+}
+
+static void triangle(MeshScene *scene,Lens lens,Projected a,Projected b,Projected c,
+                     const Face *face,Vec light) {
+    Edge e0=edge(b,c),e1=edge(c,a),e2=edge(a,b);
+    float area=evaluate(e0,a.x,a.y);
+    if (area<0.015f) return;
+    float left=a.x<b.x ? a.x : b.x, right=a.x>b.x ? a.x : b.x;
+    float top=a.y<b.y ? a.y : b.y, bottom=a.y>b.y ? a.y : b.y;
+    if (c.x<left) left=c.x;
+    if (c.x>right) right=c.x;
+    if (c.y<top) top=c.y;
+    if (c.y>bottom) bottom=c.y;
+    if (left<lens.left) left=lens.left;
+    if (right>lens.right) right=lens.right;
+    if (top<lens.top) top=lens.top;
+    if (bottom>lens.bottom) bottom=lens.bottom;
+    if (right<=left || bottom<=top) return;
+    int x0=pixel_bound(left),x1=pixel_bound(right);
+    int y0=pixel_bound(top),y1=pixel_bound(bottom);
+    if (x0>=x1 || y0>=y1) return;
+    uint32_t color=shade_face(face,light);
+    float d0=a.z/area,d1=b.z/area,d2=c.z/area;
+    float depth_dx=e0.x*d0+e1.x*d1+e2.x*d2;
+    float depth_dy=e0.y*d0+e1.y*d1+e2.y*d2;
+    float w0=evaluate(e0,x0+.5f,y0+.5f),w1=evaluate(e1,x0+.5f,y0+.5f);
+    float w2=evaluate(e2,x0+.5f,y0+.5f);
+    float base_depth=w0*d0+w1*d1+w2*d2;
+    for (int y=y0;y<y1;y++) {
+        int pixel=y*SCENE_WIDTH+x0;
+        float a0=w0,a1=w1,a2=w2,depth=base_depth;
+        for (int x=x0;x<x1;x++,pixel++) {
+            if (a0>=-.001f && a1>=-.001f && a2>=-.001f && depth>scene->depth[pixel]) {
+                scene->depth[pixel]=depth;
+                scene->color[pixel]=color;
+            }
+            a0+=e0.x;
+            a1+=e1.x;
+            a2+=e2.x;
+            depth+=depth_dx;
+        }
+        w0+=e0.y;
+        w1+=e1.y;
+        w2+=e2.y;
+        base_depth+=depth_dy;
+    }
+}
+
+static void clip_triangle(MeshScene *scene,Lens lens,const Vertex *a,const Vertex *b,
+                          const Vertex *c,const Face *face,Vec light) {
+    const Vertex *ordered[]={a,b,c,a};
+    Projected poly[4];
+    unsigned count=0;
+    for (unsigned i=0;i<3;i++) {
+        const Vertex *from=ordered[i],*to=ordered[i+1];
+        bool in=from->view.z>=near_plane, next_in=to->view.z>=near_plane;
+        if (in) poly[count++]=from->screen;
+        if (in==next_in) continue;
+        Vec delta=sub(to->view,from->view);
+        Vec p=add(from->view,scale(delta,(near_plane-from->view.z)/delta.z));
+        p.z=near_plane;
+        poly[count++]=project_vertex(p,lens);
+    }
+    for (unsigned i=2;i<count;i++) triangle(scene,lens,poly[0],poly[i-1],poly[i],face,light);
+}
+
+Camera flight_camera(const Game *g) {
+    Camera camera={.forward=g->attitude.forward,.right=g->attitude.right,
+                   .up=g->attitude.up};
+    camera.origin=add(sub(g->position,scale(g->chase_forward,136)),scale(camera.up,34));
+    return camera;
+}
+
+static Vec camera_axes(Camera camera,Vec v) {
+    return vec(dot(v,camera.right),dot(v,camera.up),dot(v,camera.forward));
+}
+
+void mesh_draw(MeshScene *scene, MeshId id, Camera camera, Lens lens, Vec origin,
+               float yaw,float pitch,float roll,float size) {
+    mesh_draw_attitude(scene,id,camera,lens,origin,attitude_at(yaw,pitch),roll,size);
+}
+
+void mesh_draw_distant_sector(MeshScene *scene,Camera camera,Lens lens) {
+    mesh_draw(scene,PLANET_MESH,camera,lens,vec(5000,1980,10800),.15f,-.30f,.39f,14.4f);
+    mesh_draw(scene,MOON_MESH,camera,lens,vec(-5100,1420,9770),-.20f,0,0,14.0f);
+}
+
+MeshId weapon_mesh(ItemId item) {
+    switch (item) {
+        case PULSE: return PULSE_MESH;
+        case NEEDLE: return NEEDLE_MESH;
+        case KITE: return KITE_MESH;
+        default: return MESH_COUNT;
+    }
+}
+
+void mesh_draw_cutter(MeshScene *scene,Camera camera,Lens lens,const Game *g,float size,Vec aim) {
+    mesh_draw_attitude(scene,CUTTER_MESH,camera,lens,g->position,g->attitude,g->bank,size);
+    for (int mount=0;mount<GUN_COUNT;mount++) {
+        MeshId mesh=weapon_mesh(mounted_gun(g,mount));
+        if (mesh==MESH_COUNT) continue;
+        WeaponPose pose=weapon_pose(g,mount,size,aim);
+        mesh_draw_attitude(scene,mesh,camera,lens,pose.pivot,pose.axes,0,size);
+    }
+}
+
+void mesh_draw_attitude(MeshScene *scene, MeshId id, Camera camera, Lens lens, Vec origin,
+                        Attitude axes,float roll,float size) {
+    const Mesh *mesh=&scene->meshes[id];
+    Vec center=camera_axes(camera,sub(origin,camera.origin));
+    float radius=mesh->radius*size;
+    if (center.z+radius<near_plane || center.z-radius>12500) return;
+    float end=center.z+radius;
+    if (lens.x+(center.x-radius)*lens.focal/end>lens.right ||
+        lens.x+(center.x+radius)*lens.focal/end<lens.left ||
+        lens.y-(center.y-radius)*lens.focal/end<lens.top ||
+        lens.y-(center.y+radius)*lens.focal/end>lens.bottom) return;
+
+    Attitude body=roll==0 ? axes : bank_attitude(axes,roll);
+    Vec right=body.right,up=body.up,ahead=body.forward;
+    Vec right_view=scale(camera_axes(camera,right),size);
+    Vec up_view=scale(camera_axes(camera,up),size);
+    Vec forward_view=scale(camera_axes(camera,ahead),size);
+
+    const Vec light={-.45f,.79f,-.41f};
+    Vec local_light=scale(vec(dot(light,right),dot(light,up),dot(light,ahead)),1.0f/127);
+    for (unsigned i=0;i<mesh->count;i++) {
+        Vec p=mesh->points[i];
+        Vec view={
+            (center.x+right_view.x*p.x)+(up_view.x*p.y+forward_view.x*p.z),
+            (center.y+right_view.y*p.x)+(up_view.y*p.y+forward_view.y*p.z),
+            (center.z+right_view.z*p.x)+(up_view.z*p.y+forward_view.z*p.z)
+        };
+        Vertex *v=&scene->vertices[i];
+        v->view=view;
+        if (view.z>=near_plane) v->screen=project_vertex(view,lens);
+    }
+    for (unsigned i=0;i<mesh->face_count;i++) {
+        const Face *f=&mesh->faces[i];
+        const Vertex *a=&scene->vertices[f->index[0]], *b=&scene->vertices[f->index[1]];
+        const Vertex *c=&scene->vertices[f->index[2]];
+        unsigned visible=(a->view.z>=near_plane)+(b->view.z>=near_plane)+(c->view.z>=near_plane);
+        if (visible==3)
+            triangle(scene,lens,a->screen,b->screen,c->screen,f,local_light);
+        else if (visible)
+            clip_triangle(scene,lens,a,b,c,f,local_light);
+    }
+}

@@ -1,0 +1,9 @@
+# SolidCraft material library
+newmtl Container
+Kd 0.216 0.278 0.341
+newmtl Clamp__1
+Kd 0.937 0.718 0.416
+newmtl Clamp_1
+Kd 0.937 0.718 0.416
+newmtl Transponder
+Kd 0.529 0.910 0.898

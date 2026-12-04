@@ -1,0 +1,27 @@
+# SolidCraft material library
+newmtl Keel
+Kd 0.216 0.278 0.341
+newmtl Bridge
+Kd 0.459 0.541 0.612
+newmtl Bridge_glazing
+Kd 0.529 0.910 0.898
+newmtl Cargo__1__1
+Kd 0.937 0.718 0.416
+newmtl Tie_rail__1__1
+Kd 0.459 0.541 0.612
+newmtl Cargo__1_1
+Kd 0.937 0.718 0.416
+newmtl Tie_rail__1_1
+Kd 0.459 0.541 0.612
+newmtl Drive__1
+Kd 0.459 0.541 0.612
+newmtl Cargo_1__1
+Kd 0.937 0.718 0.416
+newmtl Tie_rail_1__1
+Kd 0.459 0.541 0.612
+newmtl Cargo_1_1
+Kd 0.937 0.718 0.416
+newmtl Tie_rail_1_1
+Kd 0.459 0.541 0.612
+newmtl Drive_1
+Kd 0.459 0.541 0.612

@@ -1,0 +1,15 @@
+# SolidCraft material library
+newmtl Split_frame
+Kd 0.741 0.384 0.298
+newmtl Armored_core
+Kd 0.216 0.278 0.341
+newmtl Sensor
+Kd 0.937 0.718 0.416
+newmtl Spur__1
+Kd 0.459 0.541 0.612
+newmtl Nozzle__1
+Kd 0.216 0.278 0.341
+newmtl Spur_1
+Kd 0.459 0.541 0.612
+newmtl Nozzle_1
+Kd 0.216 0.278 0.341

@@ -1,0 +1,19 @@
+# SolidCraft material library
+newmtl Sweep_deck
+Kd 0.459 0.541 0.612
+newmtl Spine
+Kd 0.216 0.278 0.341
+newmtl Canopy
+Kd 0.529 0.910 0.898
+newmtl Drive__1
+Kd 0.216 0.278 0.341
+newmtl Exhaust__1
+Kd 0.529 0.910 0.898
+newmtl Stripe__1
+Kd 0.937 0.718 0.416
+newmtl Drive_1
+Kd 0.216 0.278 0.341
+newmtl Exhaust_1
+Kd 0.529 0.910 0.898
+newmtl Stripe_1
+Kd 0.937 0.718 0.416

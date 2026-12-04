@@ -1,0 +1,17 @@
+# SolidCraft material library
+newmtl Mount_shoe
+Kd 0.216 0.278 0.341
+newmtl Magazine_body
+Kd 0.459 0.541 0.612
+newmtl Rear_latch
+Kd 0.216 0.278 0.341
+newmtl Top_armor
+Kd 0.937 0.718 0.416
+newmtl Launch_rail__1
+Kd 0.216 0.278 0.341
+newmtl Index_light__1
+Kd 0.529 0.910 0.898
+newmtl Launch_rail_1
+Kd 0.216 0.278 0.341
+newmtl Index_light_1
+Kd 0.529 0.910 0.898

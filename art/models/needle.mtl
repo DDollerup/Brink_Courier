@@ -1,0 +1,19 @@
+# SolidCraft material library
+newmtl Mount_shoe
+Kd 0.216 0.278 0.341
+newmtl Tapered_receiver
+Kd 0.216 0.278 0.341
+newmtl Accelerator_rail__1
+Kd 0.459 0.541 0.612
+newmtl Rail_tip__1
+Kd 0.529 0.910 0.898
+newmtl Heat_sink__1
+Kd 0.459 0.541 0.612
+newmtl Accelerator_rail_1
+Kd 0.459 0.541 0.612
+newmtl Rail_tip_1
+Kd 0.529 0.910 0.898
+newmtl Heat_sink_1
+Kd 0.459 0.541 0.612
+newmtl Condenser
+Kd 0.529 0.910 0.898
