@@ -56,6 +56,12 @@ The chase camera follows the courier’s local flight orientation while easing i
 - Put the off-screen marker near the view edge and rotate an arrow toward its bearing. Retain the waypoint label and distance.
 - Use DejaVu Sans for the prototype wordmark and DejaVu Sans Mono for cockpit labels and measurements. Keep task-critical text in the larger sizes. Review the smallest support labels on the handheld before finalizing typography.
 
+### Cross action preview
+
+Show what pressing Cross would do with icon and outline changes in the existing flight HUD. Give the candidate a thin, open outline and the confirmed selection solid brackets. If a candidate and a selected contact are visible together, show both states. Keep route and objective markers visually distinct from both outlines.
+
+Place the existing Cross glyph beside the candidate with a small icon for the action it will perform. Use a selection bracket for a friendly such as the Plover, a lock symbol for a hostile raider, and an interaction icon for recovering the recorder or requesting docking. Show the interaction icon only when the action is ready, and use the same priority as the Cross input so the preview identifies the actual recipient. Use the existing contact labels and button glyphs without adding new HUD text.
+
 ## Docked interface
 
 The station directory gives the Outfitter, Cargo & Supplies, and Flight Operations their own entries. The Outfitter handles weapons, mounts, shields, and drives. Cargo & Supplies shows the hold and rack capacities and handles salvage and consumables. Flight Operations shows the briefing, launch controls, and recorder report requirements.
