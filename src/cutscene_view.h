@@ -4,6 +4,7 @@
 #include "mesh.h"
 
 typedef struct { int x,y,size; } SceneFlash;
-SceneFlash cutscene_world(MeshScene *scene,const Game *game);
+typedef struct { SceneFlash impact, lights[4]; } SceneEffects;
+SceneEffects cutscene_world(MeshScene *scene,const Game *game);
 
 #endif

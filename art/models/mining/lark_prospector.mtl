@@ -1,0 +1,73 @@
+# SolidCraft material library
+newmtl Central_keel
+Kd 0.188 0.247 0.294
+newmtl Painted_shoulder_shell
+Kd 0.663 0.745 0.706
+newmtl Cockpit_frame
+Kd 0.188 0.247 0.294
+newmtl Glazed_canopy
+Kd 0.161 0.286 0.353
+newmtl Forward_canopy_glass
+Kd 0.451 0.686 0.725
+newmtl Canopy_center_frame
+Kd 0.188 0.247 0.294
+newmtl Roof_equipment_rack
+Kd 0.345 0.431 0.467
+newmtl Telemetry_aerial
+Kd 0.663 0.745 0.706
+newmtl Starboard_scanner_vane
+Kd 0.345 0.431 0.467
+newmtl Scanner_head
+Kd 0.451 0.686 0.725
+newmtl Mining_module_cradle
+Kd 0.710 0.545 0.318
+newmtl Cradle_bumper
+Kd 0.188 0.247 0.294
+newmtl Port_outboard_frame
+Kd 0.345 0.431 0.467
+newmtl Port_ore_pod
+Kd 0.224 0.467 0.502
+newmtl Port_cargo_hatch
+Kd 0.663 0.745 0.706
+newmtl Port_cargo_latch__10
+Kd 0.345 0.431 0.467
+newmtl Port_cargo_latch__6
+Kd 0.345 0.431 0.467
+newmtl Port_cargo_latch__2
+Kd 0.345 0.431 0.467
+newmtl Port_access_strip
+Kd 0.839 0.733 0.451
+newmtl Port_service_cap
+Kd 0.188 0.247 0.294
+newmtl Port_navigation_lamp
+Kd 0.643 0.961 0.863
+newmtl Port_engine_bell
+Kd 0.188 0.247 0.294
+newmtl Port_bell_face
+Kd 0.345 0.431 0.467
+newmtl Port_exhaust
+Kd 0.643 0.961 0.863
+newmtl Starboard_outboard_frame
+Kd 0.345 0.431 0.467
+newmtl Starboard_ore_pod
+Kd 0.224 0.467 0.502
+newmtl Starboard_cargo_hatch
+Kd 0.663 0.745 0.706
+newmtl Starboard_cargo_latch__10
+Kd 0.345 0.431 0.467
+newmtl Starboard_cargo_latch__6
+Kd 0.345 0.431 0.467
+newmtl Starboard_cargo_latch__2
+Kd 0.345 0.431 0.467
+newmtl Starboard_access_strip
+Kd 0.839 0.733 0.451
+newmtl Starboard_service_cap
+Kd 0.188 0.247 0.294
+newmtl Starboard_navigation_lamp
+Kd 0.643 0.961 0.863
+newmtl Starboard_engine_bell
+Kd 0.188 0.247 0.294
+newmtl Starboard_bell_face
+Kd 0.345 0.431 0.467
+newmtl Starboard_exhaust
+Kd 0.643 0.961 0.863

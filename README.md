@@ -19,7 +19,7 @@ cmake -S . -B build-vita -G Ninja -DBRINK_VITA=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-vita
 ```
 
-The VPK includes its visual and mesh packs and font notice. Campaigns are saved under `ux0:/data/BrinkCourier`. Each of the three campaign slots has a rotating pair of checkpoints for interrupted-write recovery. Save 1 reads the original checkpoint filenames.
+The VPK includes its visual and mesh packs, Cutter ignition cue, and font notice. Campaigns are saved under `ux0:/data/BrinkCourier`. Each of the three campaign slots has a rotating pair of checkpoints for interrupted-write recovery. Save 1 reads the original checkpoint filenames.
 
 ## Desktop build and walkthrough
 
@@ -36,39 +36,46 @@ ctest --test-dir build-host --output-on-failure
 | --- | --- | --- |
 | Move the sight and steer | Left stick | W, A, S, D |
 | Adjust throttle or menu selection | D-pad Up and Down | Up and Down |
-| Strafe | Right stick Left or Right | J or L |
-| Reverse thrust | Right stick Down | X |
+| Strafe left/right and up/down relative to the ship | Right stick | J/L and I/K |
+| Reverse thrust | Hold Triangle and D-pad Down | X |
 | Boost | L | Left Shift |
 | Brake | Triangle | Left Ctrl |
-| Toggle engine cut | D-pad Left | Z |
-| Toggle steering or independent aim | D-pad Right | V |
-| Toggle cruise | Select | C |
+| Toggle Local Map | D-pad Left | Z |
+| Toggle steering or Aim mode | D-pad Right | V |
+| Toggle Auto Approach for a selected target | Tap Select | Tap C |
+| Toggle cruise with or without a target | Hold Select | Hold C |
 | Fire armed energy guns | R | Space |
 | Launch a Kite missile at a tracked target | Hold R and press Square | Q |
 | Open the weapons panel | Hold L and press Circle | G |
 | Use a shield battery | Hold L and press Square | F |
-| Track a contact, confirm, salvage, or dock | Cross | Enter |
-| Repair hull in flight or use the berth's secondary action | Square | E |
-| Local radar | Circle | Tab |
+| Select a waypoint or contact, confirm, salvage, or dock | Cross | Enter |
+| Repair hull in flight | Square | E |
+| Clear the current target in flight | Circle | Tab |
 | Pause flight or cutscene | Start | Escape |
 | Advance a cutscene cue | Cross | Enter |
 | Skip the current cutscene | Circle | Tab |
 
-In sight steering, move the reticle where you want the ship to turn. Hold the stick up or down for a full vertical loop. Release it and the ship eases its roll toward the sector horizon while holding its heading. Tracking a contact gives you a hexagonal lead marker. Move the reticle onto that marker to intercept a moving ship. Engine cut preserves your course while you turn, and cruise builds speed after a brief charge. Braking, reversing, or boosting cancels cruise.
+In sight steering, move the reticle where you want the ship to turn. Hold the stick up or down for a full vertical loop. Release it and the ship eases its roll toward the sector horizon while holding its heading. In Aim mode, the left stick moves the reticle independently. Releasing it leaves the reticle in place. Tracking a contact gives you a hexagonal lead marker. Move the reticle onto that marker to intercept a moving ship. Cross selects the highlighted contact. The lock stays active until you select a different contact, clear it with Circle, or lose the target. With a target selected, Auto Approach guides the ship to it and slows near arrival. It matches a moving ship’s course and speed alongside friendly ships or behind hostile ships, with clearance based on the hull. Hold Select to cruise on the current heading or with Auto Approach when a target is selected. Steering, strafing, or braking cancels Auto Approach. Auto Approach requests docking automatically when the dock is selected. Cross still requests docking manually and confirms cargo recovery.
 
-On the main menu, use D-pad Up and Down to move, Cross to select, and Circle to go back. Start creates a campaign in an empty slot. Continue opens the last-played campaign, and Load lets you pick a slot. Delete asks for confirmation before removing a campaign. Options saves the pitch direction and lists the Vita flight controls. Select returns to the main menu from the berth or pause screen. Returning from a paused flight asks for confirmation because campaign checkpoints are stored at the berth.
+On the main menu, use D-pad Up and Down to move, Cross to select, and Circle to go back. Start creates a campaign in an empty slot. Continue opens the last-played campaign, and Load lets you pick a slot. Delete asks for confirmation before removing a campaign. Options saves the pitch direction and lists the Vita flight controls. Use the Options tab in the ship menu to return to the main menu. Exiting asks for confirmation.
 
-Chapter 1 takes the Cutter about 170 km along the marked outbound and return routes. Boost is useful while clearing Breakwater. Use Select for cruise between relays, then drop below 65 m/s at the training range and 95 m/s at the port approach. The final docking request still requires a speed under 54 m/s within 155 m of the berth.
+New campaigns open on Vale’s last tug job. Follow the prompts to steer, raise throttle, brake, and latch with Cross within 26 m at under 16 m/s relative speed. At Breakwater, collect the assigned repair cell from Cargo & Supplies and use it to start the Cutter at Flight Operations. The same engine cue returns on the first boost. On launch, select the pier buoy with Cross and tap Select to try Auto Approach. Once the buoy is clear, the Cutter stops while you select the range relay and hold Select to engage cruise.
 
-At Breakwater, use D-pad Up and Down and Cross to open the Outfitter, Cargo & Supplies, or Flight Operations. Circle returns to the directory. Start opens Flight Operations for launch or the recorder report.
+Chapter 1 takes the Cutter about 170 km along the marked outbound and return routes. Boost is useful while clearing Breakwater. Hold Select for cruise between relays. The stock Cutter cruises at about 1.5 seconds per kilometer, and the Courier Drive is faster. Drop below 65 m/s at the training range. After the return relay, select the dock with Cross and use Auto Approach to request docking in range. For manual docking, press Cross within 1.2 km of the dock. The Cutter brakes automatically in either case.
 
-In the Outfitter and Cargo & Supplies, D-pad Left and Right move between inventory, the transaction, and dealer stock. Up and Down browse the lists. Cross selects a hardpoint or opens a transaction, then confirms the action in the middle. Buying a weapon puts it in the hold, ready to fit to the selected hardpoint. The Needle needs the center class 3 mount. Select a mounted weapon to stow it, or use Square in a spare weapon's transaction to switch between fitting and resale when available.
+At Breakwater, at Cinder Works, and in the in-flight Ship Menu, move the circular cursor with the left stick or snap between controls with the D-pad. Tap Cross to select and hold Cross until the ring fills to confirm an action. Releasing early or leaving the control cancels the hold. Circle goes back. In flight, Start opens and closes the Ship Menu. On a desktop keyboard, use W, A, S, D to move the cursor, Up and Down or Z and V to snap, and hold Enter to confirm.
+
+At the Outfitter, select a spare weapon to see which hardpoints can fit it. Select a highlighted hardpoint and hold Cross on **Fit weapon**. The Needle needs the center class 3 mount.
+
+After Chapter 1, use **Buy for Fleet** at the Shipyard to add a ship at full price and stay aboard your current ship. **Trade in** exchanges your boarded ship. The new ship starts with its factory fit, and the exchange shows where your old gear and cargo will go. Board an owned ship through **Fleet**. Use **Storage** at either station to deposit or withdraw ore, spare equipment, and supplies from the same shared inventory.
+
+On the **Sector View**, select a destination and choose **Plot route**, or open a mission or contract location on the map first. To choose a point in open space, select **Place pin**. Move the pin with the left stick and press Cross to plot. Plotting replaces the previous route. Review the path and confirm **Auto Travel** when you are ready to fly it. To take over during Auto Travel, hold Triangle or hold the left stick firmly in the direction you want to steer.
 
 In flight, select a hardpoint with Up or Down in the weapons panel, toggle it with Cross, and close the panel with Circle.
 
 The Cutter starts with two Pulse Repeaters and an empty center mount. Fitted weapons are visible on the ship, and the dealer shows the selected weapon beside the ship preview. The barrels pivot toward the moving reticle and energy fire draws from its own rechargeable reserve. The Kite uses purchased rounds and requires the reticle near a tracked contact. It leaves the launcher along the reticle line before homing. Shields rebuild after collapsing. A shield battery restores shield charge, and a repair cell restores hull.
 
-The rendering test checks all twelve meshes, freighter and station scale, the distant planet and moon, fitted-weapon swaps, continuous rotation, depth order, and near-plane clipping. The flight test checks aim-to-muzzle alignment, missile launch and tracking, momentum, strafe, reverse, cruise, and projectile hits. The integration test flies the tutorial to debrief and exercises the sale, equipment purchases and swaps, lost-sortie retry, and interrupted-save recovery. Desktop SDL game controllers also map to the equivalent buttons.
+The rendering test checks all fourteen meshes, freighter and station scale, the distant planet and moon, fitted-weapon swaps, continuous rotation, depth order, and near-plane clipping. The flight test checks aim-to-muzzle alignment, missile launch and tracking, momentum, strafe, reverse, cruise, and projectile hits. The integration test flies the tutorial to debrief and exercises the sale, equipment purchases and swaps, lost-sortie retry, and interrupted-save recovery. Desktop SDL game controllers also map to the equivalent buttons.
 
 ## Rebuild the visuals
 
@@ -81,6 +88,6 @@ python3 tools/pack_visuals.py
 python3 tools/pack_sky.py
 ```
 
-Name a model after `tools/bake_models.py` to rebuild only that model. Use `--previews-only` to regenerate the art-guide renders from the existing CAD sources. Rebuild the target after repacking. To refresh desktop screenshots, run the desktop binary with the visual pack path followed by `--screenshots` and an existing destination directory. Use `--cutscene-screenshots` to capture a frame from each cinematic shot.
+Name a model after `tools/bake_models.py` to rebuild only that model. Use `--previews-only` to regenerate the art-guide renders from the existing CAD sources. Rebuild the target after repacking. To refresh desktop screenshots, run the desktop binary with the visual pack path followed by `--screenshots` and an existing destination directory. Use `--cutscene-screenshots` to capture a frame from each cinematic shot. Run `python3 tools/pack_engine.py` to regenerate the Cutter ignition cue.
 
-Chapter 1 renders eleven Solid Craft meshes in real time, including the mounted weapons and the distant planet and moon. The shared renderer projects and depth-tests the polygons at 480×272, then SDL composites the scene, sky, and HUD at the Vita’s native 960×544. The berth uses the same meshes for the equipment preview. Five in-engine cutscenes connect launch, ambush, recovery, docking, and debrief with timed subtitle dialogue. The rest of the campaign is a design outline. See the [hardware test notes](docs/vita-test.md) for the controls exercised, frame timing, and remaining validation.
+Chapter 1 renders the Solid Craft meshes, dock tug, and cargo lighter in real time. The shared renderer projects and depth-tests the polygons at 450×255 in Vita flight and 480×272 in cutscenes, then SDL composites the scene, sky, and HUD at the Vita’s native 960×544. The dock uses the same meshes for the equipment preview. Cutscenes and flight radio show speaker portraits and use word-count timing at 91 words per minute, with a four-second minimum. The rest of the campaign is a design outline. See the [hardware test notes](docs/vita-test.md) for the controls exercised, frame timing, and remaining validation.

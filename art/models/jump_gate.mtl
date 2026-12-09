@@ -1,0 +1,51 @@
+# SolidCraft material library
+newmtl Main_frame
+Kd 0.149 0.224 0.306
+newmtl Inbound_armor
+Kd 0.384 0.490 0.580
+newmtl Inbound_guide_lights
+Kd 0.486 0.882 0.965
+newmtl Outbound_armor
+Kd 0.384 0.490 0.580
+newmtl Outbound_guide_lights
+Kd 0.486 0.882 0.965
+newmtl Projector_tower_1
+Kd 0.204 0.314 0.404
+newmtl Tower_armor_1
+Kd 0.145 0.216 0.275
+newmtl Inbound_projector_1_1
+Kd 0.624 0.957 0.973
+newmtl Outbound_projector_1_1
+Kd 0.624 0.957 0.973
+newmtl Inbound_projector_1_2
+Kd 0.624 0.957 0.973
+newmtl Outbound_projector_1_2
+Kd 0.624 0.957 0.973
+newmtl Inbound_projector_1_3
+Kd 0.624 0.957 0.973
+newmtl Outbound_projector_1_3
+Kd 0.624 0.957 0.973
+newmtl Projector_tower_2
+Kd 0.204 0.314 0.404
+newmtl Tower_armor_2
+Kd 0.145 0.216 0.275
+newmtl Inbound_projector_2_1
+Kd 0.624 0.957 0.973
+newmtl Outbound_projector_2_1
+Kd 0.624 0.957 0.973
+newmtl Inbound_projector_2_2
+Kd 0.624 0.957 0.973
+newmtl Outbound_projector_2_2
+Kd 0.624 0.957 0.973
+newmtl Inbound_projector_2_3
+Kd 0.624 0.957 0.973
+newmtl Outbound_projector_2_3
+Kd 0.624 0.957 0.973
+newmtl Upper_relay_block
+Kd 0.294 0.412 0.502
+newmtl Upper_navigation_bar
+Kd 0.624 0.957 0.973
+newmtl Lower_relay_block
+Kd 0.294 0.412 0.502
+newmtl Lower_navigation_bar
+Kd 0.624 0.957 0.973

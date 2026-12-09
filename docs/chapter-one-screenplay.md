@@ -1,14 +1,14 @@
 # First Light at Breakwater
 
-Chapter 1 screenplay and story treatment for *Brink Courier*. The five real-time cutscenes use the existing Solid Craft ships and exteriors. The station briefing establishes the job before launch. The pilot hears the radio exchanges during the outbound and return legs and keeps control of the Cutter while they play.
+Chapter 1 screenplay and story treatment for *Brink Courier*. The chapter opens in flight on Vale’s last tug job. After Vale hands the cargo barge to the dock crew, she picks up an assigned repair cell and starts the Cutter at the Launch Pad before the check ride briefing. The pilot hears the radio exchanges during the outbound and return legs and keeps control of the Cutter while they play.
 
 ## The opening
 
-Vale used to fly a dock tug in Breakwater’s traffic lanes. Other people owned the hull, called the turns, and paid for a bent collar. Vale put the last of that pay into getting a secondhand Kestrel Cutter out of impound. The ship is finally theirs to fly and still has a payment attached. Sitting at the berth burns money. Until a dispatcher signs off on work outside the yard, flying it earns very little.
+Vale flies a dock tug in Breakwater’s traffic lanes. Other people owned the hull, called the turns, and paid for a bent collar. Vale put the last of that pay into getting a secondhand Kestrel Cutter out of impound. The ship is finally hers to fly and still has a payment attached. Sitting at the dock burns money. Until a dispatcher signs off on work outside the yard, flying it earns very little.
 
-Tamsin Rye held a service berth open through shift change and found Vale a paid check ride. It has a clear job card. Fly the survey route, log the relay readings, and pass a firing check at the range. Breakwater can then issue a courier endorsement. The 125-credit payout gives Vale breathing room, and the endorsement opens the first jobs the Cutter can realistically live on. This is the first trip in Vale’s own ship and the last clean way to keep it working.
+Tamsin Rye held a service dock open through shift change and found Vale a paid check ride. It has a clear job card. Fly the survey route, log the relay readings, and pass a firing check at the range. Breakwater can then issue a courier endorsement. The 125-credit payout gives Vale breathing room, and the endorsement opens the first jobs the Cutter can realistically live on. This is the first trip in Vale’s own ship and the last clean way to keep it working.
 
-At Flight Operations, the player sees the berth deadline, the payout, and what passing earns. The world starts with a ship against the collar of a working station. People have freight slots to make and berths to clear. The mystery arrives once the player understands what a normal day is supposed to look like.
+At the Launch Pad, the player sees when the dock reservation ends, the payout, and what passing earns. The world starts with a ship against the collar of a working station. People have freight slots to make and docks to clear. The mystery arrives once the player understands what a normal day is supposed to look like.
 
 ## The people on the channel
 
@@ -30,246 +30,298 @@ Once the engines are safe, Orel needs to keep his delivery slot and cannot send 
 
 ## What changes by debrief
 
-The receipt and tag say the Oxbow relay accepted the shipment yesterday. Breakwater closed that lane six years ago. A second stamp on the receipt could establish who had access or expose a false record, and Breakwater does not have the independent ledger to verify it. Morrow Yard does. That gives the next chapter a destination and a specific job.
+The recording identifies a scan at Oxbow yesterday and matches the pallet number on the cargo seal. Breakwater closed that lane six years ago. A second stamp on the receipt could establish who had access or expose a false record, and Breakwater does not have the independent ledger to verify it. Morrow Yard does. That gives the next chapter a destination and a specific job.
 
 Vale already has the payout and the endorsement. Tamsin offers a chance to walk away with the ordinary job done. Vale volunteers to carry the witness copy, which is the first commitment beyond earning a living. Chapter 1 answers why this pilot is involved. Chapter 2 can ask what happened at Oxbow and who benefits from keeping the closure on the books.
 
 ## Cutscenes
 
-### 1. Clear the Collar
+### Prologue. Last Shift and Dock 3
 
-**EXT. BREAKWATER SERVICE BERTH**
-
-**Trigger** · Vale launches from Flight Operations. **Run time** · 30.7 seconds.
-
-The Cutter sits alone against a freight station built to berth hundreds of ships. Ease out with the engines before the dialogue begins. Hold wide while Tamsin discusses the berth and Vale mentions the impound. Their working relationship should sound familiar, with the impatience of two people who have already spent part of the day sorting out paperwork.
+**BLACK SCREEN**
 
 **TAMSIN (RADIO)**\
-Vale, I kept your berth open until shift change. This certification pays enough to keep it.
+Vale... Vale... VALE!!
+
+**EXT. BREAKWATER TRAFFIC LANES**
+
+Fade in on Vale’s tug closing on a drifting cargo barge in front of the cargo collar.
+
+**TAMSIN (RADIO)**\
+Daydreaming again?
 
 **VALE (RADIO)**\
-I spent the last of my tug pay getting this Cutter out of impound. It had better earn its keep.
-
-Cut to the Kestrel’s starboard quarter. The collar recedes as Tamsin names the work Vale can qualify for. Hold the ship against open space while Vale’s confidence gives way to listening.
+The Cutter. I was picturing my first run in her.
 
 **TAMSIN (RADIO)**\
-Three relay readings and a pass on the drone. I'll sign you for work outside the yard.
+See that cargo barge? Its thrusters are out.
 
 **VALE (RADIO)**\
-I can move a barge through a collar in my sleep. I can do this.
+She's still moving.
 
 **TAMSIN (RADIO)**\
-A tug has somebody on the other end of the line. Out here, call me if anything looks wrong.
+Bring us alongside. Match her speed, then latch on.
+
+**Player action** · Line up with the tow point, raise throttle, brake, then press Cross within 26 m and below 16 m/s relative speed. The tug holds at each lesson until Vale uses the prompted control.
+
+“Tow secure” stays on the HUD briefly. Vale eases the loaded tug up to speed, flies through the departure marker, and takes the service lane around a freighter. The player can fly through the Cruise Gate manually or select it with Cross and tap Select for Auto Approach. The gate lines up the tow and accelerates it to 10,000 m/s over three seconds. Vale regains control at the cargo docks, 410 km from the departure gate, with the barge still attached.
 
 **TAMSIN (RADIO)**\
-Start at the pier buoy. Use cruise once you're out of the traffic lane.
+You're clear of the lane. The dock crew's waiting for that barge.
 
-**Handoff** · The chase camera returns. The pilot demonstrates steering, throttle and boost, then clears the pier buoy.
+Vale slows to 12 m/s or less inside the handoff marker, presses Cross to release the barge, and flies the empty tug clear. Keep the controls live for the three-second handoff, then cut to the Cutter at Dock 3. Hold on the rust-orange service panel Vale rebuilt behind the canopy, including its mismatched primer, stripe, and exposed fasteners.
 
-### 2. Live Contacts
+**TAMSIN (RADIO)**\
+That's your last tow signed off. Your Cutter's at Dock 3.
+
+**VALE (RADIO)**\
+My last tug cheque got her out of impound. My first job's going straight back into her.
+
+**TAMSIN (RADIO)**\
+Is that the panel you rebuilt between shifts?
+
+**VALE (RADIO)**\
+Had to sand it twice. Still looks like a patch.
+
+**TAMSIN (RADIO)**\
+Pick up your repair cell at Cargo & Supplies. I'll be at the Launch Pad.
+
+**Handoff** · The station directory opens with Cargo & Supplies selected. Vale collects the assigned repair cell and returns to the Launch Pad. Cross fits the cell and starts the Cutter.
+
+**VALE**\
+Cell seated. Let's wake her up.
+
+The running lights come on in sequence. The drive catches as the camera moves behind the ship, and the Cutter idles briefly before the departure briefing opens. Startup uses one repair cell.
+
+### 1. First Flight
+
+**EXT. BREAKWATER SERVICE DOCK**
+
+**Trigger** · Vale launches from the Launch Pad. The Kestrel clears the collar and Tamsin gives the first waypoint.
+
+**TAMSIN (RADIO)**\
+Log the relays and hit the training drone. Pass, and you can take courier jobs.
+
+**TAMSIN (RADIO)**\
+See the buoy off the pier? Start there.
+
+**Handoff** · The chase camera returns. The pier buoy is the first objective. The first boost brings back the drive sound from startup. Vale says, “Come on. I know what you can do.”
+
+Breakwater also has a Cruise Gate marked **Jump Approach**. If the player takes it in the Cutter, Tamsin points out a courier heading through the Jump Gate. The return entrance is marked **Breakwater**, and the check ride resumes where Vale left it. Vale’s first jump belongs to a later courier job.
+
+### 2. Plover Distress
 
 **EXT. TRAINING RANGE / FREIGHT CROSSING**
 
-**Trigger** · Vale disables the training drone. **Run time** · 26.9 seconds.
+**Trigger** · After Vale disables the training drone, “Range check passed” appears on the HUD and Orel calls for help. Vale flies toward the Plover. The cutscene starts about 5 km from the freighter, after Orel's line finishes and a short handoff with flight controls active.
+
+**OREL (RADIO)**\
+Breakwater! Plover here. Two ships off my bow. They've got guns out.
 
 The Plover’s tanks and water-pump pallets dominate the wide frame. Two smaller contacts move in from opposite sides. The opening hit flashes near engineering. Play Orel’s first two lines as a working captain trying to finish a radio report while watching the drive indicators.
 
 **OREL (RADIO)**\
-Breakwater, Plover here. Those two want pallet C-seventeen. They knew the seal number.
+They want pallet C-seventeen. They read me the seal number before I said a word.
 
 **OREL (RADIO)**\
-I asked for a customs code. They shot the drive. I've got two people in that engine room.
+I asked for a customs code and they shot the drive. Two of my crew are down there. Neither one's answering.
 
-Cut across the freighter. Tamsin identifies the range problem in one sentence. Vale leaves a small silence after mentioning the drone, then gives Orel one clear instruction. The Cutter moves into the fight when control returns.
+**Handoff** · On Orel’s last line, return control at the Cutter’s position on approach. The raiders hold off until Vale reaches the intercept waypoint, then Orel holds the freight course while Vale keeps the attackers away from engineering.
 
 **TAMSIN (RADIO)**\
-Patrol is on the other side of the sector. Vale, you're the only ship in range.
+Vale, I've marked the Plover. Get over there. Slow down as you get close.
 
-**VALE (RADIO)**\
-The drone never shot back.
-
-**OREL (RADIO)**\
-I can keep her pointed down the lane. If they take the drive, we're sitting here.
-
-**VALE (RADIO)**\
-Keep it running, Orel. I'll take the one on your stern.
-
-**Handoff** · Both raiders become active. The pilot can track either one. Orel holds the freight course while Vale keeps both attackers away from engineering.
+**TAMSIN (RADIO)**\
+Patrol won't get there in time. Keep those ships off the Plover.
 
 ### 3. The Recorder
 
 **EXT. PLOVER CARGO LOCK**
 
-**Trigger** · Both raiders are disabled. **Run time** · 31.3 seconds.
+**Trigger** · Both raiders are disabled. The HUD shows “Both raiders down” for three seconds before the cut.
 
-Hold on the freighter’s drives and aft cargo lock. The immediate report is about engineering and the crew. Vale asks the question a local tug pilot would ask about a seemingly ordinary cargo. Orel only has fragments from a handoff, which makes the proof worth recovering.
+Hold on the freighter’s drives and aft cargo lock.
 
 **OREL (RADIO)**\
-Both drives are holding. Engineering says we can still make Morrow.
+I got them both out. My engineer's hurt, but she's talking. We've got enough thrust to get clear.
+
+**OREL (RADIO)**\
+I can talk to you, but I can't send the file. Vale, can you take it back?
 
 **VALE (RADIO)**\
-What did they want with a pallet of water pumps?
+Put it in a pod. I'll get it to Tamsin.
+
+Cut to the canister leaving the lock.
 
 **OREL (RADIO)**\
-Our manifest says warehouse transfer. The tender that handed it over sent a separate transit receipt.
+It's out. Easy coming in.
 
-**OREL (RADIO)**\
-My recorder copied the receipt and sealed it against the pallet tag. It's in a pod with the tag.
-
-Cut to the canister leaving the lock. The transponder comes into view. Orel is asking Vale to carry a witness record while he still has a chance to deliver the actual pumps. Vale answers plainly and accepts the custody.
-
-**OREL (RADIO)**\
-The long radio's gone, and the pumps are due before Morrow drains its reserve. Will you take the pod?
-
-**VALE (RADIO)**\
-Send it. I'll get the record somewhere you'll still have a copy.
-
-**OREL (RADIO)**\
-Pod's out. Come up slow. I'll tell the engineer who bought us the time.
-
-**Handoff** · The canister becomes the recovery waypoint. Vale brakes and uses Cross in range. The Plover’s onward delivery is arranged over radio.
+**Handoff** · The canister becomes the recovery waypoint. Vale brakes and uses Cross in range. Orel explains the discrepancy between the cargo list and the recording on the return leg. He says the pod contains the freight receipt from his recorder and the seal tag.
 
 ### 4. Back at Breakwater
 
 **EXT. BREAKWATER APPROACH**
 
-**Trigger** · Vale requests docking inside the range and speed limits. **Run time** · 25.9 seconds.
+**Trigger** · After the return relay, Tamsin teaches Vale to select the dock with Cross and tap Select for Auto Approach. Holding Select uses cruise. Auto Approach confirms docking in range. A manual approach still uses Cross within 1.2 km of the dock. The HUD shows “Docking confirmed” for three seconds before the cut.
 
-The Kestrel comes in through the approach lights. Start with the return of a familiar place on a different emotional register. Vale asks about the freighter before asking what the job paid.
+The Kestrel comes in through the approach lights. Vale asks about the freighter after Tamsin confirms the payout.
 
 **TAMSIN (RADIO)**\
-Ease through the lights. I've logged your certification payout and waived the docking fee.
+You passed, Vale. Your 125 credits are in, and this dock's on us.
 
 **VALE (RADIO)**\
 Did the Plover make it through?
 
 **TAMSIN (RADIO)**\
-Morrow has her arrival slot. We can check the seal here while she's still underway.
-
-Move toward the collar as Tamsin directs the transfer. Give “bonded” enough space to land. The physical object stays traceable after the player sells it, and its electronic copy stays with the recorder.
-
-**VALE (RADIO)**\
-If I sell the tag, what happens to the evidence?
+Orel says they'll make Morrow.
 
 **TAMSIN (RADIO)**\
-Cargo and Supplies is bonded. They'll scan it, pay you, and lock the original in their vault.
+Sell the seal at Cargo & Supplies. They'll file it as evidence. I'll take the recording.
 
 **TAMSIN (RADIO)**\
-Use the money to refit. Bring the recorder to Flight Operations and we'll read the receipt together.
+Fit an upgrade at the Outfitter. I'll go through the recording while you're there.
 
-**Handoff** · At the berth, Cargo & Supplies takes the seal into bonded custody and pays for the recovery. The Outfitter refits the Cutter. Flight Operations accepts the recorder report once those two actions are complete.
+**Handoff** · Cargo & Supplies takes the seal into bonded custody and pays for the recovery. Tamsin checks the recorder while Vale refits. Once the seal is sold and the upgrade is fitted, the Launch Pad accepts the report.
 
 ### 5. The Closed Lane
 
 **EXT. BREAKWATER SERVICE PLATFORM**
 
-**Trigger** · Vale files the recorder report. **Run time** · 33.2 seconds.
+**Trigger** · Vale files the recorder report. The Launch Pad shows “Report accepted” for three seconds before the cut.
 
-Close on the recorder beside the berth. Tamsin reads the date, then lets Vale recognize the lane name. Her delivery changes when Vale asks about Oxbow. She knew the desk and the date of the closure. She has no direct proof yet about who is using its name now.
-
-**TAMSIN (RADIO)**\
-The tag and the recorder agree. Oxbow relay accepted that pallet yesterday.
-
-**VALE (RADIO)**\
-Oxbow's been closed since before I got a tug ticket.
+Close on the recorder beside the dock. Tamsin reads the date, then lets Vale recognize the lane name. Her delivery changes when Vale asks about Oxbow. She knew the desk and the date of the closure. She has no direct proof yet about who is using its name now.
 
 **TAMSIN (RADIO)**\
-Six years. I was on the dispatch desk when it closed. This receipt has a second stamp I don't recognize.
+The seal matches the freight receipt in Orel's recording. That receipt shows an Oxbow scan from yesterday.
 
 **VALE (RADIO)**\
-Someone can move freight through Oxbow while everyone else pays to go around.
+I thought Oxbow was closed.
+
+**TAMSIN (RADIO)**\
+I was at the desk when Oxbow closed. Six years ago.
+
+**TAMSIN (RADIO)**\
+Hold on. There's a second stamp on the receipt.
+
+**VALE (RADIO)**\
+Did someone reopen the lane, or is the scan fake?
 
 Cut wide. The Cutter is still beside Breakwater, now certified to go elsewhere. Tamsin gives Vale a legitimate way to end the day. Vale accepts the Morrow delivery and puts a name on the copy, taking responsibility for the evidence rather than letting it disappear into dispatch files.
 
 **TAMSIN (RADIO)**\
-Or somebody wants the receipt to say they can. Morrow Yard keeps its own relay ledger. Let them compare it.
+Morrow Yard keeps its own freight records. They can check who signed the shipment through.
 
 **TAMSIN (RADIO)**\
-Your endorsement cleared. You can take a paid run tomorrow and leave this with me.
+Your permit's cleared. You can take a paying job tomorrow and leave this with me.
 
 **VALE (RADIO)**\
-Orel trusted me with his copy. Put my name on the Morrow delivery.
+I'll take the Morrow run. Somebody there can tell us where that pallet came from.
 
 **Handoff** · Chapter 1 debrief names Oxbow. Chapter 2, The Second Stamp, opens with a delivery to Morrow Yard and its independent relay ledger.
 
 ## Radio while flying
 
-The pilot keeps control throughout. Navigation and urgent feedback take precedence in the radio area, then the exchange continues. Each trigger corresponds to a waypoint or a mission action the player already has a reason to perform.
+The pilot keeps control throughout. Tamsin’s combat call plays as the ambush hands back control. On later legs, navigation feedback briefly takes precedence, then the exchange continues.
 
 ### Pier buoy cleared
+
+The Cutter stops. Cross selects the range relay, then holding Select engages cruise. The HUD prompts for one input at a time.
+
+**TAMSIN (RADIO)**\
+Pier clear. Let's try cruise on the next leg.
 
 The first cruise leg gives Vale a concrete reason to log the route.
 
 **TAMSIN (RADIO)**\
-Your relay readings put the Cutter on the traffic log.
+I've got the Cutter on the board.
 
 **VALE (RADIO)**\
-So the office can see I actually flew the route.
+Anything else on my route?
 
 **TAMSIN (RADIO)**\
-And the freight traffic can see you coming.
+Freight coming through. Stay inside the markers.
 
 ### Range relay logged
 
 Orel introduces the Plover, the pumps, and the delivery slot while both ships are still on ordinary assignments.
 
 **OREL (RADIO)**\
-Breakwater, freighter Plover crossing at the range.
+Breakwater, this is the Plover. Coming up on the range.
 
 **TAMSIN (RADIO)**\
-Plover, Vale is on a check ride. Stay on the freight track.
+Copy, Plover. Vale's on a test flight. Stay in the freight lane.
 
 **VALE (RADIO)**\
-What are you carrying all the way out here?
+What's in the hold?
 
 **OREL (RADIO)**\
-Water pumps for Morrow. Their last working pump failed.
+Water pumps. Morrow's last one failed.
 
 **OREL (RADIO)**\
-If I miss the delivery slot, they ration the reserve.
+They start rationing water if I don't get there today.
 
 ### Edge relay logged
 
 The request for a pallet number becomes the first sign that the freight run is being watched.
 
 **OREL (RADIO)**\
-Breakwater, does customs have a cutter out today?
+Breakwater, did customs send anyone out today?
 
 **TAMSIN (RADIO)**\
-No inspection holds on your run, Orel. Why?
+No inspection booked for you, Orel. Why?
 
 **OREL (RADIO)**\
-Somebody just asked for a pallet number. No call sign.
+A ship asked about one of my pallets. They wouldn't tell me who they were.
 
 **TAMSIN (RADIO)**\
-Keep your lane. Vale, slow down for the training drone.
+Stay in your lane, Orel. Vale, slow down for the training drone.
 
 ### Recorder recovered
+
+**VALE (RADIO)**\
+What was on C-seventeen?
+
+**OREL (RADIO)**\
+Pumps, if the list's right. It says local warehouse. The freight receipt doesn't.
+
+**OREL (RADIO)**\
+You've got the receipt from my recorder and the seal tag. C-seventeen on both.
+
+**OREL (RADIO)**\
+I'd only just picked it up. I hadn't even checked that seal when they called.
 
 Vale leaves Orel to finish his job and takes responsibility for the record.
 
 **OREL (RADIO)**\
-Vale, my engineer wants to know what we owe you.
+She's up. My engineer. Says we can still make Morrow.
 
 **VALE (RADIO)**\
-Get the pumps there. We'll call it even.
+Go. I'll handle Breakwater.
 
 **OREL (RADIO)**\
-Then I'll hold our slot. Plover out.
+Okay. Thanks, Vale. Plover out.
 
 ### Return relay logged
+
+The relay is far enough along the route for the full recorder exchange at stock cruise speed. If Vale reaches it early, the relay call waits for that exchange to finish.
+
+**TAMSIN (RADIO)**\
+Return relay logged. You're cleared to dock.
+
+**TAMSIN (RADIO)**\
+Select the dock and let Auto Approach bring you in.
 
 Tamsin finds a late manifest amendment, adding a lead without settling who sent the fighters.
 
 **TAMSIN (RADIO)**\
-I found Plover's manifest. C-seventeen was added late.
+I found Orel's cargo list. Someone added C-seventeen just before departure.
 
 **VALE (RADIO)**\
-By who?
+Who added it?
 
 **TAMSIN (RADIO)**\
-The amendment only says routing office. Keep the tag.
+Routing Office. No name on the change. Bring me that recording.
 
 ## Playback
 
-The five cutscenes run 148.0 seconds at their authored pace. Cross advances to the next subtitle or shot cue, Circle skips, and Start pauses or resumes. Flight, combat and berth input wait during a cutscene. Navigation and combat continue during the in-flight radio exchanges. Finishing or skipping a cutscene reaches the same objective. Docking and report completion save normally.
+Dialogue advances at 91 words per minute with a four-second minimum per line. Cross advances to the next subtitle or shot cue, Circle skips, and Start pauses or resumes. Navigation and combat continue during the in-flight radio exchanges. A new campaign saves at the start of the tug job and saves at the dock after capture and again when Vale collects the repair cell. Docking and report completion save normally.

@@ -1,0 +1,85 @@
+# SolidCraft material library
+newmtl Hauling_frame
+Kd 0.188 0.239 0.290
+newmtl Service_deck
+Kd 0.655 0.427 0.204
+newmtl Cabin_armor
+Kd 0.380 0.443 0.467
+newmtl Cabin_roof
+Kd 0.655 0.427 0.204
+newmtl Wide_forward_glazing
+Kd 0.267 0.412 0.467
+newmtl Cabin_glass_mullion__2_4
+Kd 0.188 0.239 0.290
+newmtl Cabin_glass_mullion_2_4
+Kd 0.188 0.239 0.290
+newmtl Aft_service_spine
+Kd 0.380 0.443 0.467
+newmtl Cooling_fin__19
+Kd 0.188 0.239 0.290
+newmtl Cooling_fin__15
+Kd 0.188 0.239 0.290
+newmtl Cooling_fin__11
+Kd 0.188 0.239 0.290
+newmtl Cooling_fin__7
+Kd 0.188 0.239 0.290
+newmtl Mining_module_saddle
+Kd 0.380 0.443 0.467
+newmtl Nose_bumper
+Kd 0.655 0.427 0.204
+newmtl Port_lower_outrigger
+Kd 0.380 0.443 0.467
+newmtl Port_ore_container
+Kd 0.655 0.427 0.204
+newmtl Port_reinforced_lid
+Kd 0.867 0.694 0.361
+newmtl Port_cargo_band__13
+Kd 0.380 0.443 0.467
+newmtl Port_cargo_band__3
+Kd 0.380 0.443 0.467
+newmtl Port_cargo_band_6
+Kd 0.380 0.443 0.467
+newmtl Port_lower_collision_rail
+Kd 0.188 0.239 0.290
+newmtl Port_forward_work_light
+Kd 0.600 0.910 0.847
+newmtl Port_recovery_point
+Kd 0.867 0.694 0.361
+newmtl Port_engine_shroud
+Kd 0.188 0.239 0.290
+newmtl Port_exhaust_housing__2_2
+Kd 0.380 0.443 0.467
+newmtl Port_exhaust_lamp__2_2
+Kd 0.600 0.910 0.847
+newmtl Port_exhaust_housing_2_2
+Kd 0.380 0.443 0.467
+newmtl Port_exhaust_lamp_2_2
+Kd 0.600 0.910 0.847
+newmtl Starboard_lower_outrigger
+Kd 0.380 0.443 0.467
+newmtl Starboard_ore_container
+Kd 0.655 0.427 0.204
+newmtl Starboard_reinforced_lid
+Kd 0.867 0.694 0.361
+newmtl Starboard_cargo_band__13
+Kd 0.380 0.443 0.467
+newmtl Starboard_cargo_band__3
+Kd 0.380 0.443 0.467
+newmtl Starboard_cargo_band_6
+Kd 0.380 0.443 0.467
+newmtl Starboard_lower_collision_rail
+Kd 0.188 0.239 0.290
+newmtl Starboard_forward_work_light
+Kd 0.600 0.910 0.847
+newmtl Starboard_recovery_point
+Kd 0.867 0.694 0.361
+newmtl Starboard_engine_shroud
+Kd 0.188 0.239 0.290
+newmtl Starboard_exhaust_housing__2_2
+Kd 0.380 0.443 0.467
+newmtl Starboard_exhaust_lamp__2_2
+Kd 0.600 0.910 0.847
+newmtl Starboard_exhaust_housing_2_2
+Kd 0.380 0.443 0.467
+newmtl Starboard_exhaust_lamp_2_2
+Kd 0.600 0.910 0.847

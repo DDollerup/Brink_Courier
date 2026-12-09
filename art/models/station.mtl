@@ -1,17 +1,125 @@
 # SolidCraft material library
-newmtl Outer_collar
+newmtl Dock_deck
+Kd 0.204 0.271 0.341
+newmtl Dock_canopy
 Kd 0.459 0.541 0.612
-newmtl Dorsal_span
-Kd 0.216 0.278 0.341
-newmtl Ventral_counterweight
+newmtl Interior_rear_bulkhead
+Kd 0.204 0.271 0.341
+newmtl Approach_fascia
+Kd 0.255 0.349 0.427
+newmtl Operations_window
+Kd 0.529 0.910 0.898
+newmtl Launch_deck_nose
+Kd 0.255 0.349 0.427
+newmtl Port_bay_wall
+Kd 0.204 0.271 0.341
+newmtl Port_entrance_jamb
+Kd 0.459 0.541 0.612
+newmtl Port_guide_light
+Kd 0.529 0.910 0.898
+newmtl Port_service_annex
+Kd 0.459 0.541 0.612
+newmtl Port_exterior_rib
+Kd 0.255 0.349 0.427
+newmtl Port_aft_reinforcement
+Kd 0.255 0.349 0.427
+newmtl Port_interior_rib_1
+Kd 0.459 0.541 0.612
+newmtl Port_deck_light_1
+Kd 0.529 0.910 0.898
+newmtl Port_ceiling_light_1
+Kd 0.529 0.910 0.898
+newmtl Port_interior_rib_2
+Kd 0.459 0.541 0.612
+newmtl Port_deck_light_2
+Kd 0.529 0.910 0.898
+newmtl Port_ceiling_light_2
+Kd 0.529 0.910 0.898
+newmtl Port_interior_rib_3
+Kd 0.459 0.541 0.612
+newmtl Port_deck_light_3
+Kd 0.529 0.910 0.898
+newmtl Port_ceiling_light_3
+Kd 0.529 0.910 0.898
+newmtl Port_interior_rib_4
+Kd 0.459 0.541 0.612
+newmtl Port_deck_light_4
+Kd 0.529 0.910 0.898
+newmtl Port_ceiling_light_4
+Kd 0.529 0.910 0.898
+newmtl Port_interior_rib_5
+Kd 0.459 0.541 0.612
+newmtl Port_deck_light_5
+Kd 0.529 0.910 0.898
+newmtl Port_ceiling_light_5
+Kd 0.529 0.910 0.898
+newmtl Port_interior_rib_6
+Kd 0.459 0.541 0.612
+newmtl Port_deck_light_6
+Kd 0.529 0.910 0.898
+newmtl Port_ceiling_light_6
+Kd 0.529 0.910 0.898
+newmtl Port_threshold_stripe_1
 Kd 0.937 0.718 0.416
-newmtl Navigation_pylon
+newmtl Port_threshold_stripe_2
+Kd 0.937 0.718 0.416
+newmtl Port_threshold_stripe_3
+Kd 0.937 0.718 0.416
+newmtl Port_threshold_stripe_4
+Kd 0.937 0.718 0.416
+newmtl Starboard_bay_wall
+Kd 0.204 0.271 0.341
+newmtl Starboard_entrance_jamb
 Kd 0.459 0.541 0.612
-newmtl Approach_light__1
+newmtl Starboard_guide_light
 Kd 0.529 0.910 0.898
-newmtl Service_module__1
+newmtl Starboard_service_annex
 Kd 0.459 0.541 0.612
-newmtl Approach_light_1
+newmtl Starboard_exterior_rib
+Kd 0.255 0.349 0.427
+newmtl Starboard_aft_reinforcement
+Kd 0.255 0.349 0.427
+newmtl Starboard_interior_rib_1
+Kd 0.459 0.541 0.612
+newmtl Starboard_deck_light_1
 Kd 0.529 0.910 0.898
-newmtl Service_module_1
+newmtl Starboard_ceiling_light_1
+Kd 0.529 0.910 0.898
+newmtl Starboard_interior_rib_2
 Kd 0.459 0.541 0.612
+newmtl Starboard_deck_light_2
+Kd 0.529 0.910 0.898
+newmtl Starboard_ceiling_light_2
+Kd 0.529 0.910 0.898
+newmtl Starboard_interior_rib_3
+Kd 0.459 0.541 0.612
+newmtl Starboard_deck_light_3
+Kd 0.529 0.910 0.898
+newmtl Starboard_ceiling_light_3
+Kd 0.529 0.910 0.898
+newmtl Starboard_interior_rib_4
+Kd 0.459 0.541 0.612
+newmtl Starboard_deck_light_4
+Kd 0.529 0.910 0.898
+newmtl Starboard_ceiling_light_4
+Kd 0.529 0.910 0.898
+newmtl Starboard_interior_rib_5
+Kd 0.459 0.541 0.612
+newmtl Starboard_deck_light_5
+Kd 0.529 0.910 0.898
+newmtl Starboard_ceiling_light_5
+Kd 0.529 0.910 0.898
+newmtl Starboard_interior_rib_6
+Kd 0.459 0.541 0.612
+newmtl Starboard_deck_light_6
+Kd 0.529 0.910 0.898
+newmtl Starboard_ceiling_light_6
+Kd 0.529 0.910 0.898
+newmtl Starboard_threshold_stripe_1
+Kd 0.937 0.718 0.416
+newmtl Starboard_threshold_stripe_2
+Kd 0.937 0.718 0.416
+newmtl Starboard_threshold_stripe_3
+Kd 0.937 0.718 0.416
+newmtl Starboard_threshold_stripe_4
+Kd 0.937 0.718 0.416

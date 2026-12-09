@@ -1,94 +1,196 @@
 #include "cutscene.h"
 
+#include <ctype.h>
 #include <stddef.h>
 
 typedef struct { const char *title; const SceneCue *cues; unsigned count; } SceneScript;
 
+static const SceneCue tug[] = {
+    {SPEAKER_TAMSIN, "Vale... Vale... VALE!!", 0, 0},
+    {SPEAKER_TAMSIN, "Daydreaming again?", 1, 0},
+    {SPEAKER_VALE, "The Cutter. I was picturing my first run in her.", 1, 0},
+    {SPEAKER_TAMSIN, "See that cargo barge? Its thrusters are out.", 1, 0},
+    {SPEAKER_VALE, "She's still moving.", 1, 0},
+    {SPEAKER_TAMSIN, "Bring us alongside. Match her speed, then latch on.", 1, 0},
+};
+static const SceneCue handoff[] = {
+    {SPEAKER_TAMSIN, "That's your last tow signed off. Your Cutter's at Dock 3.", 0, 0},
+    {SPEAKER_VALE, "My last tug cheque got her out of impound. My first job's going straight back into her.", 1, 0},
+    {SPEAKER_TAMSIN, "Is that the panel you rebuilt between shifts?", 1, 0},
+    {SPEAKER_VALE, "Had to sand it twice. Still looks like a patch.", 1, 0},
+    {SPEAKER_TAMSIN, "Pick up your repair cell at Cargo & Supplies. I'll be at the Launch Pad.", 1, 0},
+};
+static const SceneCue powerup[] = {
+    {SPEAKER_VALE, "Cell seated. Let's wake her up.", 0, 0},
+    {SPEAKER_NONE, "", 1, 3.5f},
+};
 static const SceneCue launch[] = {
-    {"", "", 0, 1.6f},
-    {"TAMSIN", "Vale, I kept your berth open until shift change. This certification pays enough to keep it.", 0, 5.2f},
-    {"VALE", "I spent the last of my tug pay getting this Cutter out of impound. It had better earn its keep.", 0, 5.2f},
-    {"TAMSIN", "Three relay readings and a pass on the drone. I'll sign you for work outside the yard.", 1, 5.0f},
-    {"VALE", "I can move a barge through a collar in my sleep. I can do this.", 1, 4.2f},
-    {"TAMSIN", "A tug has somebody on the other end of the line. Out here, call me if anything looks wrong.", 1, 5.0f},
-    {"TAMSIN", "Start at the pier buoy. Use cruise once you're out of the traffic lane.", 1, 4.5f},
+    {SPEAKER_TAMSIN, "Log the relays and hit the training drone. Pass, and you can take courier jobs.", 0, 0},
+    {SPEAKER_TAMSIN, "See the buoy off the pier? Start there.", 1, 0},
 };
 static const SceneCue ambush[] = {
-    {"", "", 0, 1.4f},
-    {"OREL", "Breakwater, Plover here. Those two want pallet C-seventeen. They knew the seal number.", 0, 5.0f},
-    {"OREL", "I asked for a customs code. They shot the drive. I've got two people in that engine room.", 0, 5.0f},
-    {"TAMSIN", "Patrol is on the other side of the sector. Vale, you're the only ship in range.", 1, 4.6f},
-    {"VALE", "The drone never shot back.", 1, 2.6f},
-    {"OREL", "I can keep her pointed down the lane. If they take the drive, we're sitting here.", 1, 4.5f},
-    {"VALE", "Keep it running, Orel. I'll take the one on your stern.", 1, 3.8f},
+    {SPEAKER_NONE, "", 0, 1.4f},
+    {SPEAKER_OREL, "They want pallet C-seventeen. They read me the seal number before I said a word.", 0, 0},
+    {SPEAKER_OREL, "I asked for a customs code and they shot the drive. Two of my crew are down there. Neither one's answering.", 1, 0},
 };
 static const SceneCue recorder[] = {
-    {"OREL", "Both drives are holding. Engineering says we can still make Morrow.", 0, 4.1f},
-    {"VALE", "What did they want with a pallet of water pumps?", 0, 3.3f},
-    {"OREL", "Our manifest says warehouse transfer. The tender that handed it over sent a separate transit receipt.", 0, 5.4f},
-    {"OREL", "My recorder copied the receipt and sealed it against the pallet tag. It's in a pod with the tag.", 0, 5.0f},
-    {"OREL", "The long radio's gone, and the pumps are due before Morrow drains its reserve. Will you take the pod?", 1, 5.5f},
-    {"VALE", "Send it. I'll get the record somewhere you'll still have a copy.", 1, 4.0f},
-    {"OREL", "Pod's out. Come up slow. I'll tell the engineer who bought us the time.", 1, 4.0f},
+    {SPEAKER_OREL, "I got them both out. My engineer's hurt, but she's talking. We've got enough thrust to get clear.", 0, 0},
+    {SPEAKER_OREL, "I can talk to you, but I can't send the file. Vale, can you take it back?", 0, 0},
+    {SPEAKER_VALE, "Put it in a pod. I'll get it to Tamsin.", 0, 0},
+    {SPEAKER_OREL, "It's out. Easy coming in.", 1, 0},
 };
 static const SceneCue dock[] = {
-    {"TAMSIN", "Ease through the lights. I've logged your certification payout and waived the docking fee.", 0, 4.9f},
-    {"VALE", "Did the Plover make it through?", 0, 2.8f},
-    {"TAMSIN", "Morrow has her arrival slot. We can check the seal here while she's still underway.", 0, 4.5f},
-    {"VALE", "If I sell the tag, what happens to the evidence?", 1, 3.5f},
-    {"TAMSIN", "Cargo and Supplies is bonded. They'll scan it, pay you, and lock the original in their vault.", 1, 5.0f},
-    {"TAMSIN", "Use the money to refit. Bring the recorder to Flight Operations and we'll read the receipt together.", 1, 5.2f},
+    {SPEAKER_TAMSIN, "You passed, Vale. Your 125 credits are in, and this dock's on us.", 0, 0},
+    {SPEAKER_VALE, "Did the Plover make it through?", 0, 0},
+    {SPEAKER_TAMSIN, "Orel says they'll make Morrow.", 0, 0},
+    {SPEAKER_TAMSIN, "Sell the seal at Cargo & Supplies. They'll file it as evidence. I'll take the recording.", 1, 0},
+    {SPEAKER_TAMSIN, "Fit an upgrade at the Outfitter. I'll go through the recording while you're there.", 1, 0},
 };
 static const SceneCue report[] = {
-    {"TAMSIN", "The tag and the recorder agree. Oxbow relay accepted that pallet yesterday.", 0, 4.7f},
-    {"VALE", "Oxbow's been closed since before I got a tug ticket.", 0, 3.5f},
-    {"TAMSIN", "Six years. I was on the dispatch desk when it closed. This receipt has a second stamp I don't recognize.", 0, 5.7f},
-    {"VALE", "Someone can move freight through Oxbow while everyone else pays to go around.", 0, 4.5f},
-    {"TAMSIN", "Or somebody wants the receipt to say they can. Morrow Yard keeps its own relay ledger. Let them compare it.", 1, 6.0f},
-    {"TAMSIN", "Your endorsement cleared. You can take a paid run tomorrow and leave this with me.", 1, 4.8f},
-    {"VALE", "Orel trusted me with his copy. Put my name on the Morrow delivery.", 1, 4.0f},
+    {SPEAKER_TAMSIN, "The seal matches the freight receipt in Orel's recording. That receipt shows an Oxbow scan from yesterday.", 0, 0},
+    {SPEAKER_VALE, "I thought Oxbow was closed.", 0, 0},
+    {SPEAKER_TAMSIN, "I was at the desk when Oxbow closed. Six years ago.", 0, 0},
+    {SPEAKER_TAMSIN, "Hold on. There's a second stamp on the receipt.", 0, 0},
+    {SPEAKER_VALE, "Did someone reopen the lane, or is the scan fake?", 0, 0},
+    {SPEAKER_TAMSIN, "Morrow Yard keeps its own freight records. They can check who signed the shipment through.", 1, 0},
+    {SPEAKER_TAMSIN, "Your permit's cleared. Check the contract board. I'll ask Morrow about that second stamp.", 1, 0},
+    {SPEAKER_VALE, "I'll take something local. Let me know what they find.", 1, 0},
 };
 
 typedef struct { const RadioCue *cues; unsigned count; } RadioScript;
 
+static const RadioCue tow_depart[]={
+    {SPEAKER_TAMSIN,"Latch is holding. Ease her up to speed."},
+    {SPEAKER_VALE,"She feels heavier than she looks."},
+    {SPEAKER_TAMSIN,"You've got a loaded barge back there. Give yourself room to turn."},
+};
+static const RadioCue tow_service[]={
+    {SPEAKER_TAMSIN,"Freighter crossing the main lane. Go around it through the service lane."},
+};
+static const RadioCue tow_entry[]={
+    {SPEAKER_TAMSIN,"Straighten up for the Cruise Gate. It'll carry the whole tow to Breakwater."},
+};
+static const RadioCue tow_cruise[]={
+    {SPEAKER_TAMSIN,"The lane's got you. You'll have control again at the exit."},
+};
+static const RadioCue tow_arrival[]={
+    {SPEAKER_TAMSIN,"You're clear of the lane. Dock crew will meet us at the handoff buoy."},
+};
+static const RadioCue jump_approach[]={
+    {SPEAKER_TAMSIN,"See the courier off your right?"},
+    {SPEAKER_VALE,"I see her. Where's she headed?"},
+    {SPEAKER_TAMSIN,"Another system. That's the Jump Gate. Get your courier permit and you can bid on those runs."},
+    {SPEAKER_VALE,"That's the kind of run I bought the Cutter for."},
+};
+static const RadioCue tow_clear[]={
+    {SPEAKER_TAMSIN,"Dock crew's got the barge. Take the tug clear and I'll sign off your shift."},
+};
+
 static const RadioCue pier[]={
-    {"TAMSIN","Your relay readings put the Cutter on the traffic log.",4.0f},
-    {"VALE","So the office can see I actually flew the route.",3.8f},
-    {"TAMSIN","And the freight traffic can see you coming.",3.8f},
+    {SPEAKER_TAMSIN,"I've got the Cutter on the board."},
+    {SPEAKER_VALE,"Anything else on my route?"},
+    {SPEAKER_TAMSIN,"Freight coming through. Stay inside the markers."},
 };
 static const RadioCue range[]={
-    {"OREL","Breakwater, freighter Plover crossing at the range.",4.0f},
-    {"TAMSIN","Plover, Vale is on a check ride. Stay on the freight track.",4.1f},
-    {"VALE","What are you carrying all the way out here?",3.5f},
-    {"OREL","Water pumps for Morrow. Their last working pump failed.",4.1f},
-    {"OREL","If I miss the delivery slot, they ration the reserve.",4.0f},
+    {SPEAKER_OREL,"Breakwater, this is the Plover. Coming up on the range."},
+    {SPEAKER_TAMSIN,"Copy, Plover. Vale's on a test flight. Stay in the freight lane."},
+    {SPEAKER_VALE,"What's in the hold?"},
+    {SPEAKER_OREL,"Water pumps. Morrow's last one failed."},
+    {SPEAKER_OREL,"They start rationing water if I don't get there today."},
 };
 static const RadioCue edge[]={
-    {"OREL","Breakwater, does customs have a cutter out today?",4.0f},
-    {"TAMSIN","No inspection holds on your run, Orel. Why?",3.7f},
-    {"OREL","Somebody just asked for a pallet number. No call sign.",4.2f},
-    {"TAMSIN","Keep your lane. Vale, slow down for the training drone.",4.2f},
+    {SPEAKER_OREL,"Breakwater, did customs send anyone out today?"},
+    {SPEAKER_TAMSIN,"No inspection booked for you, Orel. Why?"},
+    {SPEAKER_OREL,"A ship asked about one of my pallets. They wouldn't tell me who they were."},
+    {SPEAKER_TAMSIN,"Stay in your lane, Orel. Vale, slow down for the training drone."},
 };
 static const RadioCue recovery[]={
-    {"OREL","Vale, my engineer wants to know what we owe you.",4.0f},
-    {"VALE","Get the pumps there. We'll call it even.",3.5f},
-    {"OREL","Then I'll hold our slot. Plover out.",3.5f},
+    {SPEAKER_TAMSIN,"Pod secured. Take the return relay home."},
+    {SPEAKER_VALE,"What was on C-seventeen?"},
+    {SPEAKER_OREL,"Pumps, if the list's right. It says local warehouse. The freight receipt doesn't."},
+    {SPEAKER_OREL,"You've got the receipt from my recorder and the seal tag. C-seventeen on both."},
+    {SPEAKER_OREL,"I'd only just picked it up. I hadn't even checked that seal when they called."},
+    {SPEAKER_OREL,"She's up. My engineer. Says we can still make Morrow."},
+    {SPEAKER_VALE,"Go. I'll handle Breakwater."},
+    {SPEAKER_OREL,"Okay. Thanks, Vale. Plover out."},
 };
 static const RadioCue returning[]={
-    {"TAMSIN","I found Plover's manifest. C-seventeen was added late.",4.0f},
-    {"VALE","By who?",2.4f},
-    {"TAMSIN","The amendment only says routing office. Keep the tag.",4.0f},
+    {SPEAKER_TAMSIN,"Return relay logged. You're cleared to dock."},
+    {SPEAKER_TAMSIN,"Select the dock and let Auto Approach bring you in."},
+    {SPEAKER_TAMSIN,"I found Orel's cargo list. Someone added C-seventeen just before departure."},
+    {SPEAKER_VALE,"Who added it?"},
+    {SPEAKER_TAMSIN,"Routing Office. No name on the change. Bring me that recording."},
+};
+static const RadioCue ambush_radio[]={
+    {SPEAKER_TAMSIN,"Vale, I've marked the Plover. Get over there. Slow down as you get close."},
+    {SPEAKER_TAMSIN,"Patrol won't get there in time. Keep those ships off the Plover."},
+};
+static const RadioCue distress[]={
+    {SPEAKER_OREL,"Breakwater! Plover here. Two ships off my bow. They've got guns out."},
+};
+
+static const RadioCue chapter_bounty[]={
+    {SPEAKER_TAMSIN,"You hear how clean she idles? I used to know that sound from two docks away."},
+    {SPEAKER_VALE,"I'd like to hear it with the doors open."},
+    {SPEAKER_TAMSIN,"Then take Jackdaw off the board. He's been shooting at the yard tugs. Stay on this side of the gates."},
+};
+static const RadioCue chapter_lark[]={
+    {SPEAKER_TAMSIN,"There's a Lark at the end of the row. Take it. I need Ferrite from Cinder."},
+    {SPEAKER_VALE,"You're giving me a second ship before you've seen me land the first one twice?"},
+    {SPEAKER_TAMSIN,"It's getting repossessed Friday. I'd rather have you in it. The laser's fitted."},
+};
+static const RadioCue chapter_refine[]={
+    {SPEAKER_VALE,"The Ferrite's in. I kept enough back like you asked."},
+    {SPEAKER_TAMSIN,"Run it through the refinery there. Ask for plate. Raw ore won't sit flat behind that panel."},
+};
+static const RadioCue chapter_cutter[]={
+    {SPEAKER_TAMSIN,"Bring the plate back. I've got a bracket ready if the holes line up."},
+    {SPEAKER_VALE,"And if the holes don't line up?"},
+    {SPEAKER_TAMSIN,"Then we'll learn which one of us can't measure. You'll need the Cutter for the range check."},
 };
 
 #define RADIO_SCRIPT(cues) {cues,sizeof(cues)/sizeof(*(cues))}
 static const RadioScript transmissions[RADIO_COUNT]={
     [RADIO_PIER]=RADIO_SCRIPT(pier), [RADIO_RANGE]=RADIO_SCRIPT(range),
     [RADIO_EDGE]=RADIO_SCRIPT(edge), [RADIO_RECOVERY]=RADIO_SCRIPT(recovery),
-    [RADIO_RETURN]=RADIO_SCRIPT(returning),
+    [RADIO_RETURN]=RADIO_SCRIPT(returning), [RADIO_AMBUSH]=RADIO_SCRIPT(ambush_radio),
+    [RADIO_DISTRESS]=RADIO_SCRIPT(distress),
+    [RADIO_TOW_DEPART]=RADIO_SCRIPT(tow_depart), [RADIO_TOW_SERVICE]=RADIO_SCRIPT(tow_service),
+    [RADIO_TOW_ENTRY]=RADIO_SCRIPT(tow_entry), [RADIO_TOW_CRUISE]=RADIO_SCRIPT(tow_cruise),
+    [RADIO_TOW_ARRIVAL]=RADIO_SCRIPT(tow_arrival), [RADIO_JUMP_APPROACH]=RADIO_SCRIPT(jump_approach),
+    [RADIO_TOW_CLEAR]=RADIO_SCRIPT(tow_clear),
+    [RADIO_CHAPTER_BOUNTY]=RADIO_SCRIPT(chapter_bounty), [RADIO_CHAPTER_LARK]=RADIO_SCRIPT(chapter_lark),
+    [RADIO_CHAPTER_REFINE]=RADIO_SCRIPT(chapter_refine), [RADIO_CHAPTER_CUTTER]=RADIO_SCRIPT(chapter_cutter),
 };
+
+float subtitle_seconds(const char *line) {
+    const float words_per_minute=91.0f;
+    unsigned words=0;
+    bool in_word=false;
+    for (; *line; line++) {
+        bool non_space=!isspace((unsigned char)*line);
+        if (non_space && !in_word) words++;
+        in_word=non_space;
+    }
+    const float seconds=words*60.0f/words_per_minute;
+    return seconds<4.0f ? 4.0f : seconds;
+}
+
+float cutscene_cue_seconds(const SceneCue *cue) {
+    return cue->speaker==SPEAKER_NONE ? cue->silent_seconds : subtitle_seconds(cue->line);
+}
 
 void radio_begin(Radio *radio,RadioId id) {
     *radio=(Radio){.id=id};
+}
+
+void radio_queue(Radio *radio,RadioId id) {
+    if (radio->id==RADIO_NONE) radio_begin(radio,id);
+    else radio->next=id;
+}
+
+bool radio_has_priority(const Radio *radio) {
+    return radio->id==RADIO_AMBUSH || radio->id==RADIO_RECOVERY;
 }
 
 const RadioCue *radio_cue(const Radio *radio) {
@@ -100,18 +202,32 @@ void radio_step(Radio *radio,float dt) {
     const RadioCue *cue=radio_cue(radio);
     if (!cue) return;
     radio->elapsed+=dt;
-    if (radio->elapsed<cue->seconds) return;
-    radio->elapsed-=cue->seconds;
-    if (++radio->cue==transmissions[radio->id].count) radio_begin(radio,RADIO_NONE);
+    float duration=subtitle_seconds(cue->line);
+    if (radio->elapsed<duration) return;
+    radio->elapsed-=duration;
+    if (++radio->cue==transmissions[radio->id].count) {
+        RadioId next=radio->next;
+        float elapsed=radio->elapsed;
+        radio_begin(radio,next);
+        if (next!=RADIO_NONE) radio->elapsed=elapsed;
+    }
 }
+
+static const SceneCue departure[]={ {SPEAKER_NONE,"",0,PORT_SCENE_FADE_SECONDS+1.5f} };
+static const SceneCue arrival[]={ {SPEAKER_NONE,"",0,PORT_SCENE_FADE_SECONDS+2.0f} };
 
 #define SCRIPT(title, cues) {title,cues,sizeof(cues)/sizeof(*(cues))}
 static const SceneScript scripts[SCENE_COUNT] = {
-    [SCENE_LAUNCH] = SCRIPT("CLEAR THE COLLAR",launch),
-    [SCENE_AMBUSH] = SCRIPT("LIVE CONTACTS",ambush),
+    [SCENE_LAUNCH] = SCRIPT("FIRST FLIGHT",launch),
+    [SCENE_AMBUSH] = SCRIPT("PLOVER DISTRESS",ambush),
     [SCENE_RECORDER] = SCRIPT("THE RECORDER",recorder),
     [SCENE_DOCK] = SCRIPT("BACK AT BREAKWATER",dock),
     [SCENE_REPORT] = SCRIPT("THE CLOSED LANE",report),
+    [SCENE_TUG] = SCRIPT("LAST SHIFT",tug),
+    [SCENE_TUG_HANDOFF] = SCRIPT("DOCK 3",handoff),
+    [SCENE_POWERUP] = SCRIPT("FIRST START",powerup),
+    [SCENE_DEPARTURE] = SCRIPT("DEPARTURE",departure),
+    [SCENE_ARRIVAL] = SCRIPT("ARRIVAL",arrival),
 };
 
 void cutscene_begin(Cutscene *scene, SceneId id) {
@@ -133,8 +249,13 @@ float cutscene_shot_progress(const Cutscene *scene) {
     float total=0,passed=scene->elapsed;
     for (unsigned i=0;i<script->count;i++) {
         if (script->cues[i].shot!=shot) continue;
-        total+=script->cues[i].seconds;
-        if (i<scene->cue) passed+=script->cues[i].seconds;
+        total+=cutscene_cue_seconds(&script->cues[i]);
+        if (i<scene->cue) passed+=cutscene_cue_seconds(&script->cues[i]);
+    }
+    if (scene->id==SCENE_ARRIVAL || scene->id==SCENE_DEPARTURE) {
+        if (passed<=PORT_SCENE_FADE_SECONDS) return 0;
+        passed-=PORT_SCENE_FADE_SECONDS;
+        total-=PORT_SCENE_FADE_SECONDS;
     }
     return passed/total;
 }
@@ -152,12 +273,14 @@ void cutscene_step(Cutscene *scene,float dt,bool advance,bool skip,bool pause) {
     if (scene->paused) return;
     scene->elapsed+=dt;
     const SceneScript *script=&scripts[scene->id];
-    if (advance) scene->elapsed=script->cues[scene->cue].seconds;
-    while (scene->elapsed>=script->cues[scene->cue].seconds) {
-        scene->elapsed-=script->cues[scene->cue].seconds;
+    float duration=cutscene_cue_seconds(&script->cues[scene->cue]);
+    if (advance) scene->elapsed=duration;
+    while (scene->elapsed>=duration) {
+        scene->elapsed-=duration;
         if (++scene->cue==script->count) {
             cutscene_begin(scene,SCENE_NONE);
             return;
         }
+        duration=cutscene_cue_seconds(&script->cues[scene->cue]);
     }
 }

@@ -75,24 +75,36 @@ void title_open(TitleMenu *menu,bool in_flight) {
     }
 }
 
-static void enter_game(TitleMenu *menu,Game *game,Checkpoint *checkpoint,unsigned slot,bool start) {
+void title_select_slot(TitleMenu *menu,unsigned slot) {
+    menu->last_slot=(int)slot;
+    write_options(menu);
+}
+
+static bool enter_game(TitleMenu *menu,Game *game,Checkpoint *checkpoint,unsigned slot,bool start) {
     Game next;
     Checkpoint state;
     game_new(&next);
-    if (start) next.invert_y=title_pitch(menu);
+    if (start) {
+        next.invert_y=title_pitch(menu);
+        game_begin_tug(&next);
+    }
     bool loaded=start ? checkpoint_create(&state,&next,menu->directory,slot) :
                        checkpoint_load_slot(&state,&next,menu->directory,slot);
     if (!loaded) {
         refresh(menu);
         menu->notice=start ? "Could not create the save." : "Could not read the save.";
-        return;
+        return false;
     }
     if (menu->pitch>=0) next.invert_y=menu->pitch!=0;
-    menu->last_slot=(int)slot;
-    write_options(menu);
+    title_select_slot(menu,slot);
     *game=next;
     *checkpoint=state;
     menu->active=false;
+    return true;
+}
+
+bool title_load_slot(TitleMenu *menu,Game *game,Checkpoint *checkpoint,unsigned slot) {
+    return enter_game(menu,game,checkpoint,slot,false);
 }
 
 static unsigned move(unsigned row,unsigned count,Input input) {
@@ -137,7 +149,7 @@ bool title_step(TitleMenu *menu,Input input,Game *game,Checkpoint *checkpoint) {
     }
     if (menu->page==TITLE_CONFIRM_DELETE || menu->page==TITLE_CONFIRM_RETURN) {
         bool deleting=menu->page==TITLE_CONFIRM_DELETE;
-        if (!input.back && (input.up || input.down || input.drift || input.aim_mode)) {
+        if (!input.back && (input.up || input.down || input.left || input.aim_mode)) {
             menu->confirm=!menu->confirm;
             return true;
         }

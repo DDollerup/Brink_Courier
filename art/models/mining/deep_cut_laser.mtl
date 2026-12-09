@@ -1,0 +1,7 @@
+# SolidCraft material library
+newmtl Housing
+Kd 0.447 0.349 0.271
+newmtl Thermal_shroud
+Kd 0.953 0.749 0.471
+newmtl Focused_emitter
+Kd 0.765 0.988 0.667

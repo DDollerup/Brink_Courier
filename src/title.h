@@ -27,5 +27,7 @@ bool title_step(TitleMenu *menu,Input input,Game *game,Checkpoint *checkpoint);
 int title_continue_slot(const TitleMenu *menu);
 bool title_pitch(const TitleMenu *menu);
 void title_set_pitch(TitleMenu *menu,bool invert);
+bool title_load_slot(TitleMenu *menu,Game *game,Checkpoint *checkpoint,unsigned slot);
+void title_select_slot(TitleMenu *menu,unsigned slot);
 
 #endif

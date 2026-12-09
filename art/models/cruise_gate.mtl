@@ -1,0 +1,35 @@
+# SolidCraft material library
+newmtl Main_frame
+Kd 0.157 0.212 0.251
+newmtl Inbound_armor
+Kd 0.443 0.522 0.584
+newmtl Inbound_guide_lights
+Kd 1.000 0.753 0.416
+newmtl Outbound_armor
+Kd 0.443 0.522 0.584
+newmtl Outbound_guide_lights
+Kd 1.000 0.753 0.416
+newmtl East_power_bay
+Kd 0.188 0.286 0.341
+newmtl East_Entry_beacon
+Kd 1.000 0.678 0.271
+newmtl East_Exit_beacon
+Kd 1.000 0.678 0.271
+newmtl West_power_bay
+Kd 0.188 0.286 0.341
+newmtl West_Entry_beacon
+Kd 1.000 0.678 0.271
+newmtl West_Exit_beacon
+Kd 1.000 0.678 0.271
+newmtl North_power_bay
+Kd 0.188 0.286 0.341
+newmtl North_Entry_beacon
+Kd 1.000 0.678 0.271
+newmtl North_Exit_beacon
+Kd 1.000 0.678 0.271
+newmtl South_power_bay
+Kd 0.188 0.286 0.341
+newmtl South_Entry_beacon
+Kd 1.000 0.678 0.271
+newmtl South_Exit_beacon
+Kd 1.000 0.678 0.271

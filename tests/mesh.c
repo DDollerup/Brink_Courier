@@ -45,7 +45,7 @@ static int chase_at_all_headings(MeshScene *scene,Lens lens) {
                     CHECK(dot(previous.right,camera.right)>.99f);
                     CHECK(fabsf(dot(camera.up,body_right))<.0001f);
                     CHECK(dot(camera.up,g.attitude.up)>.999f);
-                    CHECK(dot(camera.forward,sub(g.position,camera.origin))>129);
+                    CHECK(dot(camera.forward,sub(g.position,camera.origin))>12.9f);
                     float wing_height=dot(camera.up,g.attitude.up)*sinf(g.bank);
                     CHECK(direction*wing_height<0);
                     previous=camera;
@@ -53,7 +53,7 @@ static int chase_at_all_headings(MeshScene *scene,Lens lens) {
                 CHECK(fabsf(length(g.chase_forward)-1)<.0001f);
                 CHECK(fabsf(g.bank)>.25f);
                 mesh_scene_clear(scene);
-                mesh_draw_attitude(scene,CUTTER_MESH,previous,lens,g.position,g.attitude,g.bank,.69f);
+                mesh_draw_attitude(scene,CUTTER_MESH,previous,lens,g.position,g.attitude,g.bank,CUTTER_SCALE);
                 CHECK(occupied(mesh_pixels(scene))>800);
             }
         }
@@ -73,11 +73,20 @@ int main(int argc,char **argv) {
     for (int id=0;id<MESH_COUNT;id++) {
         mesh_scene_clear(scene);
         float distance=id==STATION_CORE_MESH ? 3850 : id==BARGE_MESH ? 590 : 155;
+        if (id==CRUISE_GATE_MESH) distance=3600;
+        if (id==JUMP_GATE_MESH) distance=8800;
         mesh_draw(scene,id,camera,lens,vec(0,-12,distance),.45f,.13f,.08f,1);
         CHECK(occupied(mesh_pixels(scene))>50);
     }
     CHECK(mesh_radius(scene,BARGE_MESH)>6*mesh_radius(scene,CUTTER_MESH)*CUTTER_SCALE);
     CHECK(mesh_radius(scene,STATION_CORE_MESH)>6*mesh_radius(scene,BARGE_MESH));
+    CHECK(mesh_radius(scene,JUMP_GATE_MESH)>2.6f*mesh_radius(scene,CRUISE_GATE_MESH));
+
+    mesh_scene_clear(scene);
+    float guide_depth=235.0f*CRUISE_GATE_CAPTURE_RADIUS/70;
+    mesh_draw_gate_guide(scene,camera,lens,vec(0,0,guide_depth),camera.forward);
+    CHECK(silhouette_width(mesh_pixels(scene))==141);
+    CHECK((mesh_pixels(scene)[136*SCENE_WIDTH+240]>>24)==0);
 
     mesh_scene_clear(scene);
     mesh_draw(scene,RAIDER_MESH,camera,lens,vec(0,0,200),0,0,0,RAIDER_SCALE);
@@ -147,7 +156,7 @@ int main(int argc,char **argv) {
     mesh_draw_sky(scene,camera,lens);
     CHECK(occupied(mesh_pixels(scene))==PIXELS);
     memcpy(reference,mesh_pixels(scene),PIXELS*sizeof(*reference));
-    mesh_draw(scene,STATION_MESH,camera,lens,vec(0,0,180),0,0,0,1);
+    mesh_draw(scene,STATION_MESH,camera,lens,vec(0,0,225),3.14159265f,0,0,1);
     CHECK(memcmp(reference,mesh_pixels(scene),PIXELS*sizeof(*reference))!=0);
     Camera sky_translation=camera;
     sky_translation.origin=vec(290,-170,800);

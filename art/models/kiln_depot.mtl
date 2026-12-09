@@ -1,0 +1,21 @@
+# SolidCraft material library
+newmtl Loading_deck
+Kd 0.341 0.400 0.455
+newmtl Rear_bulkhead
+Kd 0.278 0.337 0.416
+newmtl Port_bay_wall
+Kd 0.345 0.420 0.467
+newmtl Starboard_bay_wall
+Kd 0.345 0.420 0.467
+newmtl Bay_roof
+Kd 0.494 0.400 0.282
+newmtl Port_stripe
+Kd 0.918 0.694 0.357
+newmtl Starboard_stripe
+Kd 0.918 0.694 0.357
+newmtl Cargo_rack
+Kd 0.204 0.310 0.345
+newmtl Service_block
+Kd 0.396 0.478 0.514
+newmtl Roof_beacons
+Kd 0.443 0.776 0.733

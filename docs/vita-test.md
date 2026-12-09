@@ -1,5 +1,31 @@
 # PlayStation Vita Chapter 1 test
 
+## Version 01.27 first Cutter startup
+
+The installed release showed the rebuilt service panel and impound line at Berth Three in a fresh Save 2. After collecting the repair cell, Cross powered up the Cutter before the briefing. USB video showed the running lights, the rear camera cut, and Vale’s line on the first boost.
+
+The separate on-device audio diagnostic opened an SDL output device and queued the same 261,120-byte clip at startup and on the first boost. Both queues drained. A second boost input registered without another queue event. The USB recorder captured video only, so the audio check used output telemetry rather than a speaker recording.
+
+The release files matched the VPK. Both existing Save 1 checkpoints matched their original backups, the previous Continue selection and pitch were restored, and Save 2 remains at Flight Operations after startup.
+
+## Version 01.25 Vector Assist and first launch
+
+A fresh Save 3 on the Vita showed the tug waiting for steering, throttle, braking, and latching. Cargo & Supplies issued the first repair cell for no charge. Flight Operations opened with one cell and 90 credits. This run used 01.24, which contains the same tug and station flow as 01.25.
+
+The installed 01.25 release loaded Save 3 and verified tap Select with and without a target, hold Select for straight-line and targeted cruise, left-stick takeover, and automatic handback after passing the pier buoy. On a separate 01.25 diagnostic run, the Cutter held an 11.0 m/s course alongside the turning Plover, 125.0 m clear of its hull envelope. Triangle disengaged the assist. Host tests exercised clearance around a moving hostile from the bow.
+
+All installed release files matched the VPK. Saves 1 and 2 matched their original backups. The previous Continue selection and pitch preference were restored. Save 3 remains at the preflight briefing.
+
+## Version 01.22 slower subtitles
+
+The release was installed and byte-verified on the same Vita. A second USB video replay used Slot 2 and reached Flight Operations after steering, raising and lowering throttle, braking, and latching onto the lighter. The five timed subtitles held for 7.83, 4.00, 5.93, 9.17, and 5.30 seconds in the recorded frames, within 0.11 seconds of double the respective 01.21 holds. The original campaign and restored options matched the pre-test backups. The test campaign remains in Slot 2 at the berth.
+
+## Version 01.21 tug opening
+
+The release VPK was installed on the physical Vita as `BKCR00001`. All six installed package files matched the local VPK. VitaCompanion selected Start and the empty Slot 2. The first checkpoint recorded the tug prologue. A left-stick input, D-pad throttle up and down, Triangle braking, and Cross latched onto the lighter and advanced the slot to its berth checkpoint with 90 credits. The existing campaign save matched its backup byte for byte. The original options file was restored to keep the previous Continue selection and pitch preference.
+
+A USB video replay of the release showed all five subtitles in Last Shift and Berth Three. Their measured holds were 3.90, 1.97, 2.97, 4.53, and 2.67 seconds at the 182-word-per-minute setting. The player found that pace too fast.
+
 ## Version 01.18 title and saves
 
 The desktop integration test exercised Continue with the original checkpoint format, Start in an empty campaign slot, manual loading, option persistence, deletion cancellation, and confirmed deletion of both copies in a slot. It checked that the legacy save remained readable and that an unreadable slot could be removed. The main menu and load screen were checked in desktop renders.

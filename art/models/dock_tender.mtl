@@ -1,0 +1,17 @@
+# SolidCraft material library
+newmtl Swept_deck
+Kd 0.459 0.541 0.612
+newmtl Canopy
+Kd 0.529 0.910 0.898
+newmtl Drive_spine
+Kd 0.216 0.278 0.341
+newmtl Drive_nozzle
+Kd 0.529 0.910 0.898
+newmtl Service_marking__1
+Kd 0.937 0.718 0.416
+newmtl Tool_locker__1
+Kd 0.216 0.278 0.341
+newmtl Service_marking_1
+Kd 0.937 0.718 0.416
+newmtl Tool_locker_1
+Kd 0.216 0.278 0.341

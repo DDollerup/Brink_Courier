@@ -1,0 +1,29 @@
+# SolidCraft material library
+newmtl Central_keel
+Kd 0.216 0.278 0.341
+newmtl Raised_bow
+Kd 0.459 0.541 0.612
+newmtl Bridge_windows
+Kd 0.529 0.910 0.898
+newmtl Aft_drive_block
+Kd 0.459 0.541 0.612
+newmtl Cargo__1__55
+Kd 0.937 0.718 0.416
+newmtl Cargo__1__15
+Kd 0.937 0.718 0.416
+newmtl Cargo__1_25
+Kd 0.937 0.718 0.416
+newmtl Container_rail__1
+Kd 0.459 0.541 0.612
+newmtl Exhaust__1
+Kd 0.529 0.910 0.898
+newmtl Cargo_1__55
+Kd 0.937 0.718 0.416
+newmtl Cargo_1__15
+Kd 0.937 0.718 0.416
+newmtl Cargo_1_25
+Kd 0.937 0.718 0.416
+newmtl Container_rail_1
+Kd 0.459 0.541 0.612
+newmtl Exhaust_1
+Kd 0.529 0.910 0.898

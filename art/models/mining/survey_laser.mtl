@@ -1,0 +1,5 @@
+# SolidCraft material library
+newmtl Housing
+Kd 0.275 0.427 0.451
+newmtl Emitter
+Kd 0.608 0.949 0.800

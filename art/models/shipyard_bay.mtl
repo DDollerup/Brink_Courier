@@ -1,0 +1,85 @@
+# SolidCraft material library
+newmtl Hangar_deck
+Kd 0.157 0.208 0.263
+newmtl Aft_bulkhead
+Kd 0.110 0.161 0.220
+newmtl Ceiling_plate
+Kd 0.137 0.188 0.255
+newmtl Service_shutter
+Kd 0.161 0.227 0.298
+newmtl Shutter_rib_1
+Kd 0.227 0.294 0.376
+newmtl Shutter_rib_2
+Kd 0.227 0.294 0.376
+newmtl Shutter_rib_3
+Kd 0.227 0.294 0.376
+newmtl Shutter_rib_4
+Kd 0.227 0.294 0.376
+newmtl Shutter_rib_5
+Kd 0.227 0.294 0.376
+newmtl Lift_platform
+Kd 0.231 0.306 0.376
+newmtl Port_wall
+Kd 0.145 0.208 0.275
+newmtl Port_structural_rail
+Kd 0.200 0.267 0.341
+newmtl Port_deck_conduit
+Kd 0.235 0.286 0.345
+newmtl Port_rear_jamb
+Kd 0.255 0.329 0.400
+newmtl Port_shutter_marker
+Kd 0.455 0.353 0.216
+newmtl Port_service_cabinet
+Kd 0.208 0.267 0.337
+newmtl Port_support_1
+Kd 0.227 0.294 0.369
+newmtl Port_beam_light_1
+Kd 0.400 0.576 0.612
+newmtl Port_support_2
+Kd 0.227 0.294 0.369
+newmtl Port_beam_light_2
+Kd 0.400 0.576 0.612
+newmtl Port_support_3
+Kd 0.227 0.294 0.369
+newmtl Port_beam_light_3
+Kd 0.400 0.576 0.612
+newmtl Port_pad_marker_1
+Kd 0.400 0.478 0.482
+newmtl Port_pad_marker_2
+Kd 0.400 0.478 0.482
+newmtl Port_pad_marker_3
+Kd 0.400 0.478 0.482
+newmtl Starboard_wall
+Kd 0.145 0.208 0.275
+newmtl Starboard_structural_rail
+Kd 0.200 0.267 0.341
+newmtl Starboard_deck_conduit
+Kd 0.235 0.286 0.345
+newmtl Starboard_rear_jamb
+Kd 0.255 0.329 0.400
+newmtl Starboard_shutter_marker
+Kd 0.455 0.353 0.216
+newmtl Starboard_service_cabinet
+Kd 0.208 0.267 0.337
+newmtl Starboard_support_1
+Kd 0.227 0.294 0.369
+newmtl Starboard_beam_light_1
+Kd 0.400 0.576 0.612
+newmtl Starboard_support_2
+Kd 0.227 0.294 0.369
+newmtl Starboard_beam_light_2
+Kd 0.400 0.576 0.612
+newmtl Starboard_support_3
+Kd 0.227 0.294 0.369
+newmtl Starboard_beam_light_3
+Kd 0.400 0.576 0.612
+newmtl Starboard_pad_marker_1
+Kd 0.400 0.478 0.482
+newmtl Starboard_pad_marker_2
+Kd 0.400 0.478 0.482
+newmtl Starboard_pad_marker_3
+Kd 0.400 0.478 0.482
+newmtl Aft_crane_crossbeam
+Kd 0.227 0.302 0.380
+newmtl Crane_carriage
+Kd 0.400 0.329 0.235

@@ -1,0 +1,21 @@
+# SolidCraft material library
+newmtl Spine
+Kd 0.275 0.369 0.439
+newmtl Receiver
+Kd 0.376 0.529 0.588
+newmtl Port_boom
+Kd 0.204 0.286 0.341
+newmtl Starboard_boom
+Kd 0.204 0.286 0.341
+newmtl Port_panels
+Kd 0.157 0.337 0.388
+newmtl Starboard_panels
+Kd 0.157 0.337 0.388
+newmtl Port_strip
+Kd 0.341 0.733 0.741
+newmtl Starboard_strip
+Kd 0.341 0.733 0.741
+newmtl Antenna
+Kd 0.757 0.541 0.282
+newmtl Cross_receiver
+Kd 0.384 0.522 0.557

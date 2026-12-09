@@ -34,7 +34,7 @@ void vita_qa_frame(const Game *g, float seconds, unsigned buttons, float x, floa
         "%u %d %d %d %d %.3f %.3f %.3f %.4f %.4f %.2f %.2f %.1f %.1f %.1f %d %d %d %u %.2f %.2f %.2f %.3f "
         "%.3f %.3f %.3f %.3f %.3f %.3f %.1f %.3f %.3f %.3f %.1f %.3f %.3f %.3f %.1f %.3f %.3f %.3f %d %u %.2f %d %.3f %.3f %.3f %.3f %.3f %d %d %.3f %d %.4f %.5f %.5f %.3f %.4f %.4f %.4f %.4f %.4f %.4f",
         serial++,g->screen,g->stage,g->dealer_row,g->target,g->position.x,g->position.y,g->position.z,
-        yaw,pitch,g->speed,g->throttle,g->hull,g->shield,g->escort_health,g->salvage,g->credits,g->cells,
+        yaw,pitch,g->speed,g->throttle,g->hull,g->shield,plover_hull_percent(g),g->salvage,g->credits,g->cells,
         bits,x,y,elapsed>0 ? samples/elapsed : 0,worst*1000,
         g->cargo.x,g->cargo.y,g->cargo.z,g->barge.x,g->barge.y,g->barge.z,
         g->enemies[0].alive ? g->enemies[0].hull : 0,
@@ -44,7 +44,7 @@ void vita_qa_frame(const Game *g, float seconds, unsigned buttons, float x, floa
         g->enemies[2].alive ? g->enemies[2].hull : 0,
         g->enemies[2].position.x,g->enemies[2].position.y,g->enemies[2].position.z,
         g->cinematic.id,g->cinematic.cue,g->cinematic.elapsed,g->cinematic.paused,
-        g->velocity.x,g->velocity.y,g->velocity.z,g->aim_x,g->aim_y,g->aim_only,g->drifting,
+        g->velocity.x,g->velocity.y,g->velocity.z,g->aim_x,g->aim_y,g->aim_only,0,
         g->cruise_charge,g->cruising,g->bank,neutral_wing,banked_wing,
         dot(camera.forward,sub(g->position,camera.origin)),
         nose.x,nose.y,nose.z,up.x,up.y,up.z);

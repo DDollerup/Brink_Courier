@@ -1,0 +1,19 @@
+# SolidCraft material library
+newmtl Hopper_deck
+Kd 0.216 0.278 0.341
+newmtl Ore_hopper
+Kd 0.741 0.384 0.298
+newmtl Hopper_cover
+Kd 0.937 0.718 0.416
+newmtl Pilot_cabin
+Kd 0.459 0.541 0.612
+newmtl Cockpit_glass
+Kd 0.529 0.910 0.898
+newmtl Drive_pod__1
+Kd 0.459 0.541 0.612
+newmtl Exhaust__1
+Kd 0.529 0.910 0.898
+newmtl Drive_pod_1
+Kd 0.459 0.541 0.612
+newmtl Exhaust_1
+Kd 0.529 0.910 0.898

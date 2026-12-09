@@ -1,0 +1,15 @@
+# SolidCraft material library
+newmtl Keel
+Kd 0.314 0.392 0.447
+newmtl Freight_hold
+Kd 0.620 0.463 0.278
+newmtl Aft_retaining_strap
+Kd 0.361 0.443 0.482
+newmtl Forward_retaining_strap
+Kd 0.361 0.443 0.482
+newmtl Tow_plate
+Kd 0.475 0.322 0.239
+newmtl Port_lamp
+Kd 0.894 0.725 0.384
+newmtl Starboard_lamp
+Kd 0.894 0.725 0.384

@@ -1,4 +1,5 @@
 #include "mesh.h"
+#include "mining.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -8,7 +9,10 @@
 enum { PIXELS=SCENE_WIDTH*SCENE_HEIGHT, MAX_POINTS=8192, MAX_FACES=16384 };
 static const float near_plane=8;
 static const char *names[MESH_COUNT]={"cutter","raider","barge","station","cache","beacon",
-                                      "pulse","needle","kite","planet","moon","station_core"};
+                                      "pulse","needle","kite","planet","moon","station_core","tug","lighter",
+                                      "cruise_gate","jump_gate","cinder_works","lark_prospector","mule_excavator",
+                                      "survey_laser","deep_cut_laser","shipyard_bay","line_freighter",
+                                      "ore_shuttle","dock_tender","bellwether_array","kiln_depot"};
 
 typedef struct { uint16_t index[3]; int8_t normal[3]; uint8_t rgb[3]; } Face;
 typedef struct {
@@ -52,8 +56,8 @@ static float coefficient(const unsigned char *p) {
 
 static bool load_mesh(FILE *file, Mesh *mesh, const char *name) {
     unsigned char header[20];
-    if (fread(header,1,20,file)!=20 || !memchr(header,0,16) ||
-        strcmp((const char *)header,name)!=0) return false;
+    if (fread(header,1,20,file)!=20 ||
+        strncmp((const char *)header,name,16)!=0) return false;
     mesh->count=little(header+16,2);
     mesh->face_count=little(header+18,2);
     if (!mesh->count || mesh->count>MAX_POINTS ||
@@ -267,6 +271,49 @@ static Projected project_vertex(Vec view, Lens lens) {
     return (Projected){lens.x+view.x*scale,lens.y-view.y*scale,depth};
 }
 
+static void draw_world_line(MeshScene *scene,Camera camera,Lens lens,Vec head,Vec tail,
+                            uint32_t color,bool trail) {
+    Vec a=sub(head,camera.origin), b=sub(tail,camera.origin);
+    float z=dot(a,camera.forward), end_z=dot(b,camera.forward);
+    if (z<near_plane || end_z<near_plane) return;
+    Projected start=project_vertex(vec(dot(a,camera.right),dot(a,camera.up),z),lens);
+    Projected end=project_vertex(vec(dot(b,camera.right),dot(b,camera.up),end_z),lens);
+    float dx=end.x-start.x,dy=end.y-start.y;
+    float span=fmaxf(fabsf(dx),fabsf(dy));
+    int steps=(int)fminf(span,trail ? 42 : SCENE_WIDTH);
+    float step=1/fmaxf(1,trail ? span : steps);
+    unsigned opacity=color>>24;
+    for (int i=0;i<=steps;i++) {
+        float t=i*step;
+        int x=(int)(start.x+dx*t),y=(int)(start.y+dy*t);
+        if (x<lens.left || x>=lens.right || y<lens.top || y>=lens.bottom) continue;
+        int pixel=y*SCENE_WIDTH+x;
+        if (start.z+(end.z-start.z)*t<=scene->depth[pixel]) continue;
+        unsigned alpha=trail ? (unsigned)(opacity*(1-.80f*i/(steps+1))) : opacity;
+        uint32_t base=scene->color[pixel];
+        uint32_t rb=(((color&0xff00ffu)*alpha+(base&0xff00ffu)*(256-alpha))>>8)&0xff00ffu;
+        uint32_t green=(((color&0xff00u)*alpha+(base&0xff00u)*(256-alpha))>>8)&0xff00u;
+        scene->color[pixel]=0xff000000u|rb|green;
+    }
+}
+
+void mesh_draw_streak(MeshScene *scene,Camera camera,Lens lens,Vec head,Vec tail,uint32_t color) {
+    draw_world_line(scene,camera,lens,head,tail,color,true);
+}
+
+void mesh_draw_gate_guide(MeshScene *scene,Camera camera,Lens lens,Vec center,Vec axis) {
+    enum { SEGMENTS=48 };
+    Vec right=unit(cross(vec(0,1,0),axis)),up=cross(axis,right);
+    float radius=CRUISE_GATE_CAPTURE_RADIUS;
+    Vec previous=add(center,scale(right,radius));
+    for (unsigned i=1;i<=SEGMENTS;i++) {
+        float angle=i*(6.2831853f/SEGMENTS);
+        Vec next=add(center,add(scale(right,radius*cosf(angle)),scale(up,radius*sinf(angle))));
+        draw_world_line(scene,camera,lens,previous,next,0xe9f9e98bu,false);
+        previous=next;
+    }
+}
+
 typedef struct { float x,y,c; } Edge;
 
 static Edge edge(Projected a, Projected b) {
@@ -408,7 +455,7 @@ static void clip_triangle(MeshScene *scene,Lens lens,const Vertex *a,const Verte
 Camera flight_camera(const Game *g) {
     Camera camera={.forward=g->attitude.forward,.right=g->attitude.right,
                    .up=g->attitude.up};
-    camera.origin=add(sub(g->position,scale(g->chase_forward,136)),scale(camera.up,34));
+    camera.origin=flight_camera_origin(g);
     return camera;
 }
 
@@ -436,7 +483,7 @@ void mesh_draw_distant_sector(MeshScene *scene,Camera camera,Lens lens) {
 }
 
 void mesh_draw_breakwater(MeshScene *scene,Camera camera,Lens lens,Vec berth) {
-    mesh_draw(scene,STATION_MESH,camera,lens,breakwater_collar(berth),3.14159265f,0,0,2.25f);
+    mesh_draw(scene,STATION_MESH,camera,lens,berth,0,0,0,1);
     mesh_draw(scene,STATION_CORE_MESH,camera,lens,breakwater_core(berth),0,0,0,1);
 }
 
@@ -449,18 +496,27 @@ MeshId weapon_mesh(ItemId item) {
         case PULSE: return PULSE_MESH;
         case NEEDLE: return NEEDLE_MESH;
         case KITE: return KITE_MESH;
+        case SURVEY_WEAPON: return SURVEY_LASER_MESH;
+        case DEEP_CUT_WEAPON: return DEEP_CUT_LASER_MESH;
         default: return MESH_COUNT;
+    }
+}
+
+static void mesh_draw_fittings(MeshScene *scene,Camera camera,Lens lens,const Game *g,float size,Vec aim) {
+    for (int mount=0;mount<GUN_COUNT;mount++) {
+        MeshId mesh=weapon_mesh(mounted_gun(g,mount));
+        if (mesh==MESH_COUNT) continue;
+        Vec target=mining_weapon_type(mounted_gun(g,mount))==NO_MINING_LASER ? aim :
+                   add(g->position,scale(g->attitude.forward,1500));
+        if (g->mining_beams[mount].active) target=g->mining_beams[mount].end;
+        WeaponPose pose=weapon_pose(g,mount,size,target);
+        mesh_draw_attitude(scene,mesh,camera,lens,pose.pivot,pose.axes,0,size);
     }
 }
 
 void mesh_draw_cutter(MeshScene *scene,Camera camera,Lens lens,const Game *g,float size,Vec aim) {
     mesh_draw_attitude(scene,CUTTER_MESH,camera,lens,g->position,g->attitude,g->bank,size);
-    for (int mount=0;mount<GUN_COUNT;mount++) {
-        MeshId mesh=weapon_mesh(mounted_gun(g,mount));
-        if (mesh==MESH_COUNT) continue;
-        WeaponPose pose=weapon_pose(g,mount,size,aim);
-        mesh_draw_attitude(scene,mesh,camera,lens,pose.pivot,pose.axes,0,size);
-    }
+    mesh_draw_fittings(scene,camera,lens,g,size,aim);
 }
 
 void mesh_draw_attitude(MeshScene *scene, MeshId id, Camera camera, Lens lens, Vec origin,
@@ -513,4 +569,101 @@ void mesh_draw_attitude(MeshScene *scene, MeshId id, Camera camera, Lens lens, V
         else if (visible)
             clip_triangle(scene,lens,a,b,c,f,local_light);
     }
+}
+
+static void world_face(MeshScene *scene,Camera camera,Lens lens,Vec a,Vec b,Vec c,
+                       unsigned long color,bool luminous) {
+    Vec normal=unit(cross(sub(b,a),sub(c,a)));
+    const Vec light={-.45f,.79f,-.41f};
+    Vec shade=luminous ? scale(normal,1.0f/127) : scale(light,1.0f/127);
+    Face face={.normal={(int8_t)(127*normal.x),(int8_t)(127*normal.y),(int8_t)(127*normal.z)},
+               .rgb={(uint8_t)(color>>16),(uint8_t)(color>>8),(uint8_t)color}};
+    Vec corners[]={a,b,c};
+    Vertex vertices[3]={0};
+    unsigned visible=0;
+    for (unsigned i=0;i<3;i++) {
+        vertices[i].view=camera_axes(camera,sub(corners[i],camera.origin));
+        if (vertices[i].view.z>=near_plane) {
+            vertices[i].screen=project_vertex(vertices[i].view,lens);
+            visible++;
+        }
+    }
+    if (visible==3)
+        triangle(scene,lens,vertices[0].screen,vertices[1].screen,vertices[2].screen,&face,shade);
+    else if (visible)
+        clip_triangle(scene,lens,&vertices[0],&vertices[1],&vertices[2],&face,shade);
+}
+
+void mesh_draw_mining_station(MeshScene *scene,Camera camera,Lens lens,Vec dock) {
+    mesh_draw(scene,CINDER_WORKS_MESH,camera,lens,dock,0,0,0,1);
+}
+
+void mesh_draw_player(MeshScene *scene,Camera camera,Lens lens,const Game *g,float size,Vec aim) {
+    if (g->mining.ship==COURIER_SHIP) {
+        mesh_draw_cutter(scene,camera,lens,g,size,aim);
+        return;
+    }
+    MeshId hull=g->mining.ship==DRIFTER_SHIP ? MULE_MESH : LARK_MESH;
+    mesh_draw_attitude(scene,hull,camera,lens,g->position,g->attitude,g->bank,size);
+    mesh_draw_fittings(scene,camera,lens,g,size,aim);
+}
+
+static Vec shard_point(Vec at,Vec pivot,Vec shift,Attitude spin) {
+    Vec v=sub(at,pivot);
+    return add(add(pivot,shift),add(scale(spin.right,v.x),
+             add(scale(spin.up,v.y),scale(spin.forward,v.z))));
+}
+
+static void asteroid(MeshScene *scene,Camera camera,Lens lens,const Game *g,unsigned rock) {
+    Vec center=mining_center(rock);
+    if (length(sub(camera.origin,center))>11500) return;
+    const QuarryState *state=&g->mining.quarry[rock];
+    bool broken=state->veins==MINING_ALL_VEINS;
+    if (broken && state->blast>=MINING_BLAST_SECONDS) return;
+    static const unsigned long stone[MINING_ROCKS][4]={
+        {0x786052,0x684d41,0x8f7664,0x665d59},{0x4d6379,0x6d8294,0x596a76,0x49606e},
+        {0x677e73,0x455b52,0x5a6863,0x718475},{0x83624e,0x936b52,0x735447,0xa07a59},
+        {0x595970,0x666279,0x494958,0x70677b}
+    };
+    float time=state->blast;
+    for (unsigned face=0;face<MINING_FACES;face++) {
+        Vec p[3];
+        mining_face(rock,face,p);
+        unsigned parent=face/MINING_FACE_PARTS;
+        unsigned material=(7*parent+parent/3)%4;
+        if (face%MINING_FACE_PARTS==3 && parent%3!=0) material=(material+1)%4;
+        unsigned long surface=stone[rock][material];
+        if (broken) {
+            // Each intact face becomes the outer skin of a solid shard.
+            Vec anchor=scale(add(p[0],add(p[1],p[2])),1.0f/3);
+            Vec pivot=add(center,scale(sub(anchor,center),.76f));
+            Vec shift=scale(mining_shard_offset(rock,face),time*(.54f+.084f*time));
+            Attitude spin=bank_attitude(attitude_at(time*(.4f+(face%5)*.24f),time*.3f),time*.53f);
+            Vec inner=shard_point(mining_shard_tip(rock,face),pivot,shift,spin);
+            for (unsigned i=0;i<3;i++) p[i]=shard_point(p[i],pivot,shift,spin);
+            for (unsigned i=0;i<3;i++)
+                world_face(scene,camera,lens,p[(i+1)%3],p[i],inner,
+                           time<.38f ? 0xffb36b : stone[rock][(face+1)%4],time<.38f);
+        }
+        world_face(scene,camera,lens,p[0],p[1],p[2],surface,false);
+    }
+    if (broken) return;
+    for (unsigned vein=0;vein<MINING_VEINS;vein++) {
+        if (state->veins&(1u<<vein)) continue;
+        Vec surface[3];
+        mining_vein_surface(rock,vein,surface);
+        if (dot(cross(sub(surface[1],surface[0]),sub(surface[2],surface[0])),
+                sub(camera.origin,surface[0]))<=0) continue;
+        unsigned facets=mining_vein_facets(rock,vein);
+        for (unsigned i=0;i<facets;i++) {
+            Vec p[3];
+            mining_vein_facet(rock,vein,i,p);
+            world_face(scene,camera,lens,p[0],p[1],p[2],quarry_rocks[mining_vein_ore(g,rock,vein)].color,true);
+        }
+    }
+}
+
+void mesh_draw_quarry(MeshScene *scene,Camera camera,Lens lens,const Game *g) {
+    if (length(sub(camera.origin,system_sites[MAP_QUARRY].position))>14000) return;
+    for (unsigned rock=0;rock<MINING_ROCKS;rock++) asteroid(scene,camera,lens,g,rock);
 }

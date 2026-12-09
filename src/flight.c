@@ -1,14 +1,33 @@
 #include "game.h"
+#include "mining.h"
 
 #include <math.h>
+#include <stddef.h>
 
 #define PI 3.14159265359f
 #define RADIANS_PER_DEGREE (PI/180)
 
-static Vec slide_toward(Vec from, Vec to, float step) {
+const ShipSpec cutter_spec={"Kestrel Cutter",100,4.05f,1};
+const ShipSpec raider_spec={"RAIDER INTERCEPTOR",78,5.6f,1.28f};
+
+Vec ship_velocity_toward(Vec from,Vec to,float acceleration,float dt) {
     Vec delta=sub(to,from);
     float gap=length(delta);
+    float step=acceleration*dt;
     return gap<=step ? to : add(from,scale(delta,step/gap));
+}
+
+float ship_thrust(const ShipSpec *ship,bool boost) {
+    return ship->thrust*(boost ? 155 : 135);
+}
+
+float ship_boost_speed(float speed) { return speed*1.75f; }
+
+bool ship_boost(float *energy,bool request,bool can_boost,float dt) {
+    bool boost=request && can_boost && *energy>2;
+    if (boost) *energy=fmaxf(0,*energy-31*dt);
+    else if (!request) *energy=fminf(100,*energy+19*dt);
+    return boost;
 }
 
 Vec aim_direction(const Game *g) {
@@ -17,13 +36,35 @@ Vec aim_direction(const Game *g) {
                                     scale(axes.up,.34f*g->aim_y))));
 }
 
-static float turn_toward(Attitude *axes, Vec target,float dt) {
+Vec aim_reference(const Game *g) {
+    return add(g->position,scale(aim_direction(g),420));
+}
+
+Vec flight_camera_origin(const Game *g) {
+    float distance=g->stage!=TUG && g->mining.ship==COURIER_SHIP ? 13.6f : 136.f;
+    return add(sub(g->position,scale(g->chase_forward,distance)),scale(g->attitude.up,distance*.25f));
+}
+
+bool flight_target_visible(const Game *g,Vec position) {
+    Vec relative=sub(position,flight_camera_origin(g));
+    float depth=dot(relative,g->attitude.forward);
+    if (depth<=0) return false;
+    float magnification=FLIGHT_FOCAL/fmaxf(depth,15);
+    int x=FLIGHT_AIM_X+(int)clamp(dot(relative,g->attitude.right)*magnification,-8000,8000);
+    int y=FLIGHT_AIM_Y-(int)clamp(dot(relative,g->attitude.up)*magnification,-8000,8000);
+    bool behind_map=g->local_map && x>=FLIGHT_LOCAL_MAP_X && y>=FLIGHT_LOCAL_MAP_Y &&
+                    x<FLIGHT_LOCAL_MAP_X+FLIGHT_LOCAL_MAP_SIZE && y<FLIGHT_LOCAL_MAP_Y+FLIGHT_LOCAL_MAP_SIZE;
+    return !behind_map && x>=82 && x<=878 && y>=120 && y<=385;
+}
+
+float ship_turn(Attitude *axes,Vec target,const ShipSpec *ship,float dt) {
     Vec rotation=cross(axes->forward,target);
     float sine=length(rotation);
-    if (sine<.00001f) return 0;
-    Vec axis=scale(rotation,1/sine);
-    float angle=atan2f(sine,dot(axes->forward,target));
-    float rate=angle*4.05f;
+    float cosine=dot(axes->forward,target);
+    if (sine<.00001f && cosine>=0) return 0;
+    Vec axis=sine<.00001f ? axes->up : scale(rotation,1/sine);
+    float angle=atan2f(sine,cosine);
+    float rate=angle*ship->turn_response;
     float step=fminf(angle,rate*dt);
     Vec tangent=cross(axis,axes->forward);
     float lateral_rate=dot(tangent,axes->right)*rate;
@@ -58,28 +99,43 @@ static void level_horizon(Attitude *axes,float dt) {
     axes->right=cross(axes->up,axes->forward);
 }
 
-static void steering(Game *g, Input in, float dt) {
+static void steering(Game *g, Input in, const Vec *guide, float dt) {
     float magnitude=hypotf(in.x,in.y);
     float input_scale=.65f+.35f*fminf(magnitude,1);
     if (magnitude>1) input_scale/=magnitude;
+    if (g->stage==TUG && g->tug_lesson>=TUG_DEPART && g->tug_lesson<=TUG_DOCK_APPROACH)
+        input_scale*=.55f;
     float x=in.x*input_scale, y=in.y*input_scale*(g->invert_y?1:-1);
-    float response=fminf(1,dt*14);
-    g->aim_x+=(x-g->aim_x)*response;
-    g->aim_y+=(y-g->aim_y)*response;
-    if (in.aim_mode) g->aim_only=!g->aim_only;
+    if (in.aim_mode) {
+        g->aim_only=!g->aim_only;
+        if (!g->aim_only) g->aim_x=g->aim_y=0;
+    }
+    if (g->aim_only) {
+        g->aim_x=clamp(g->aim_x+x*dt*2.15f,-1,1);
+        g->aim_y=clamp(g->aim_y+y*dt*2.15f,-1,1);
+    } else {
+        float response=fminf(1,dt*14);
+        g->aim_x+=(x-g->aim_x)*response;
+        g->aim_y+=(y-g->aim_y)*response;
+    }
     float lateral_rate=0;
-    if (!g->aim_only) lateral_rate=turn_toward(&g->attitude,aim_direction(g),dt);
-    if (magnitude>.01f || fabsf(in.strafe)>.01f) g->idle_steering=0;
+    if (guide) {
+        if (length(*guide)>.5f) lateral_rate=ship_turn(&g->attitude,unit(*guide),&cutter_spec,dt);
+    } else if (!g->aim_only) {
+        lateral_rate=ship_turn(&g->attitude,aim_direction(g),&cutter_spec,dt);
+    }
+    if (magnitude>.01f || hypotf(in.strafe,in.strafe_up)>.01f) g->idle_steering=0;
     else g->idle_steering=fminf(1,g->idle_steering+dt);
-    if (g->idle_steering>=.40f) level_horizon(&g->attitude,dt);
+    if (!g->aim_only && g->idle_steering>=.40f) level_horizon(&g->attitude,dt);
 
     float bank=(-lateral_rate*13-in.strafe*12)*RADIANS_PER_DEGREE;
     g->bank+=(bank-g->bank)*fminf(1,dt*7);
 
-    Vec nose=g->attitude.forward;
-    Vec lagged=add(g->chase_forward,scale(sub(nose,g->chase_forward),fminf(1,dt*10)));
-    g->chase_forward=dot(lagged,lagged)>.001f ? unit(lagged) : nose;
-    if (!g->aim_only && magnitude>.24f) g->steering_learned=true;
+    if (!g->aim_only || guide) {
+        Vec nose=g->attitude.forward;
+        Vec lagged=add(g->chase_forward,scale(sub(nose,g->chase_forward),fminf(1,dt*10)));
+        g->chase_forward=dot(lagged,lagged)>.001f ? unit(lagged) : nose;
+    }
 }
 
 static void throttle(Game *g, Input in, float dt) {
@@ -95,53 +151,122 @@ static void throttle(Game *g, Input in, float dt) {
         }
     }
     g->throttle=clamp(g->throttle+.2f*pressed,0,1);
-    if (g->throttle>=.49f) g->thrust_learned=true;
 }
 
 static bool cruise_requested(const Game *g) { return g->cruising || g->cruise_charge>0; }
 
-void flight_maneuver(Game *g, Input in, float dt) {
-    steering(g,in,dt);
-    throttle(g,in,dt);
-
-    if (in.drift) g->drifting=!g->drifting;
-    if (in.brake || in.reverse || in.faster || (in.drift && g->drifting)) {
-        g->cruising=false;
-        g->cruise_charge=0;
-    } else if (in.cruise) {
-        bool engage=!cruise_requested(g);
-        g->drifting=false;
-        g->cruising=false;
-        g->cruise_charge=engage?1.6f:0;
+SelectAction select_gesture(SelectGesture *gesture,bool enabled,bool pressed,bool held,float dt) {
+    if (!enabled) {
+        *gesture=(SelectGesture){0};
+        return SELECT_IDLE;
     }
+    if (pressed) *gesture=(SelectGesture){.armed=true};
+    if (!gesture->armed) return SELECT_IDLE;
+    if (!held) {
+        gesture->armed=false;
+        return SELECT_TAP;
+    }
+    gesture->seconds+=dt;
+    if (gesture->seconds<.5f) return SELECT_IDLE;
+    gesture->armed=false;
+    return SELECT_HOLD;
+}
+
+static void cancel_cruise(Game *g) {
+    g->cruising=false;
+    g->cruise_charge=0;
+}
+
+void vector_cancel(Game *g) {
+    if (!g->vector_assist) return;
+    g->vector_assist=false;
+    cancel_cruise(g);
+}
+
+static bool vector_mode(Game *g,Input in,const VectorContact *contact,bool available,float dt) {
+    bool manual=in.brake || in.reverse || in.faster ||
+                (in.aim_mode && !g->aim_only) || hypotf(in.x,in.y)>.12f ||
+                hypotf(in.strafe,in.strafe_up)>.12f;
+    if (!available || manual) vector_cancel(g);
+    if (in.brake || in.reverse || in.faster) {
+        cancel_cruise(g);
+    } else if (in.assist && available && !manual) {
+        bool engage=!g->vector_assist;
+        if (!g->cruising) cancel_cruise(g);
+        g->vector_assist=engage;
+    } else if (in.cruise && (!available || !manual)) {
+        bool engage=!cruise_requested(g) || (available && !g->vector_assist);
+        g->vector_assist=available;
+        cancel_cruise(g);
+        if (engage) g->cruise_charge=CRUISE_SPOOL_SECONDS;
+    }
+    if (g->vector_assist && length(sub(contact->point,g->position))<fmaxf(950,contact->radius+450))
+        cancel_cruise(g);
     if (g->cruise_charge>0) {
         g->cruise_charge=fmaxf(0,g->cruise_charge-dt);
         if (g->cruise_charge==0) g->cruising=true;
     }
+    return g->vector_assist;
+}
 
-    bool boost=in.faster && !in.brake && !in.reverse && g->energy>2;
-    if (boost) {
-        g->energy=fmaxf(0,g->energy-31*dt);
-        g->boosted=true;
-        g->drifting=false;
-    } else if (!in.faster) {
-        g->energy=fminf(100,g->energy+19*dt);
+static Vec vector_velocity(Vec position,const VectorContact *contact,float limit) {
+    Vec delta=sub(contact->point,position);
+    float distance=length(delta);
+    float closing;
+    if (contact->speed_limit>0) {
+        float entry=contact->speed_limit*.8f;
+        closing=sqrtf(entry*entry+130*fmaxf(0,distance-contact->radius));
+        closing=fminf(closing,distance*1.35f);
+    } else {
+        closing=fminf(sqrtf(100*distance), distance*1.35f);
+    }
+    Vec requested=add(contact->velocity,scale(unit(delta),closing));
+    float speed=length(requested);
+    return speed>limit ? scale(requested,limit/speed) : requested;
+}
+
+void flight_maneuver(Game *g, Input in, float dt) {
+    bool docking=g->handoff==SCENE_DOCK;
+    if (docking) {
+        in.brake=true;
+        in.up=in.down=in.hold_up=in.hold_down=false;
+    }
+    VectorContact contact={0};
+    bool available=vector_contact(g,&contact);
+    bool guided=vector_mode(g,in,&contact,available,dt);
+    bool towing=g->stage==TUG && g->tug_lesson>=TUG_DEPART && g->tug_lesson<=TUG_DOCK_APPROACH;
+    const float assist_acceleration=towing ? 22 : 115;
+    if (guided && clear_plover_approach(g,&contact,assist_acceleration)) cancel_cruise(g);
+    const float maximum=towing ? 61.5f : g->mining.ship!=COURIER_SHIP ?
+                        mining_hulls[g->mining.ship].speed : items[g->loadout[DRIVE]].power;
+    const float cruise_speed=(1000.0f/1.5f)*maximum/items[STOCK_DRIVE].power;
+    const float assist_limit=g->cruising ? cruise_speed : maximum*.85f;
+    Vec automatic=guided ? vector_velocity(g->position,&contact,assist_limit) : vec(0,0,0);
+    steering(g,in,guided ? &automatic : NULL,dt);
+    throttle(g,in,dt);
+
+    bool boost=ship_boost(&g->energy,in.faster,!in.brake && !in.reverse,dt);
+    g->boosting=boost && !guided;
+    if (boost && !g->first_boost_fired) {
+        g->first_boost_fired=true;
+        g->engine_cue=ENGINE_BOOST;
     }
 
-    const float maximum=items[g->loadout[DRIVE]].power;
     float demand=maximum*g->throttle;
-    if (g->cruising) demand=maximum*2.7f;
-    if (boost) demand=maximum*1.75f;
-    if (in.reverse) {
-        demand=-maximum*.32f;
-        g->drifting=false;
-    }
+    if (g->cruising) demand=cruise_speed;
+    if (boost) demand=ship_boost_speed(maximum);
+    if (in.reverse) demand=-maximum*.32f;
     if (in.brake) {
-        g->velocity=slide_toward(g->velocity,vec(0,0,0),185*dt);
-    } else if (!g->drifting) {
+        g->velocity=ship_velocity_toward(g->velocity,vec(0,0,0),docking ? 520 : towing ? 38 : 185,dt);
+    } else if (guided) {
+        g->velocity=ship_velocity_toward(g->velocity,automatic,assist_acceleration,dt);
+    } else {
         Vec requested=scale(g->attitude.forward,demand);
-        if (!g->cruising) requested=add(requested,scale(g->attitude.right,in.strafe*48));
-        g->velocity=slide_toward(g->velocity,requested,(boost?155:135)*dt);
+        if (!g->cruising) {
+            Vec strafe=add(scale(g->attitude.right,in.strafe),scale(g->attitude.up,in.strafe_up));
+            requested=add(requested,scale(strafe,(towing ? 20 : 48)/fmaxf(1,length(strafe))));
+        }
+        g->velocity=ship_velocity_toward(g->velocity,requested,towing && !boost ? 22 : ship_thrust(&cutter_spec,boost),dt);
     }
     g->speed=length(g->velocity);
     g->position=add(g->position,scale(g->velocity,dt));

@@ -5,14 +5,18 @@
 
 typedef enum {
     SCENE_NONE, SCENE_LAUNCH, SCENE_AMBUSH, SCENE_RECORDER, SCENE_DOCK, SCENE_REPORT,
-    SCENE_COUNT
+    SCENE_TUG, SCENE_TUG_HANDOFF, SCENE_POWERUP, SCENE_DEPARTURE, SCENE_ARRIVAL, SCENE_COUNT
 } SceneId;
 
+#define PORT_SCENE_FADE_SECONDS .4f
+
+typedef enum { SPEAKER_NONE, SPEAKER_VALE, SPEAKER_TAMSIN, SPEAKER_OREL } Speaker;
+
 typedef struct {
-    const char *speaker;
+    Speaker speaker;
     const char *line;
     unsigned shot;
-    float seconds;
+    float silent_seconds;
 } SceneCue;
 
 typedef struct {
@@ -23,17 +27,24 @@ typedef struct {
 } Cutscene;
 
 typedef enum {
-    RADIO_NONE, RADIO_PIER, RADIO_RANGE, RADIO_EDGE, RADIO_RECOVERY, RADIO_RETURN, RADIO_COUNT
+    RADIO_NONE, RADIO_PIER, RADIO_RANGE, RADIO_EDGE, RADIO_RECOVERY, RADIO_RETURN, RADIO_AMBUSH,
+    RADIO_DISTRESS, RADIO_TOW_DEPART, RADIO_TOW_SERVICE, RADIO_TOW_ENTRY, RADIO_TOW_CRUISE,
+    RADIO_TOW_ARRIVAL, RADIO_JUMP_APPROACH, RADIO_TOW_CLEAR,
+    RADIO_CHAPTER_BOUNTY, RADIO_CHAPTER_LARK, RADIO_CHAPTER_REFINE, RADIO_CHAPTER_CUTTER, RADIO_COUNT
 } RadioId;
-typedef struct { const char *speaker,*line; float seconds; } RadioCue;
-typedef struct { RadioId id; unsigned cue; float elapsed; } Radio;
+typedef struct { Speaker speaker; const char *line; } RadioCue;
+typedef struct { RadioId id, next; unsigned cue; float elapsed; } Radio;
 
+float subtitle_seconds(const char *line);
+float cutscene_cue_seconds(const SceneCue *cue);
 void cutscene_begin(Cutscene *scene, SceneId id);
 void cutscene_step(Cutscene *scene, float dt, bool advance, bool skip, bool pause);
 const SceneCue *cutscene_cue(const Cutscene *scene);
 const char *cutscene_title(const Cutscene *scene);
 float cutscene_shot_progress(const Cutscene *scene);
 void radio_begin(Radio *radio,RadioId id);
+void radio_queue(Radio *radio,RadioId id);
+bool radio_has_priority(const Radio *radio);
 void radio_step(Radio *radio,float dt);
 const RadioCue *radio_cue(const Radio *radio);
 

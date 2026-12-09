@@ -7,7 +7,11 @@ import struct
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "art/models"
 MESHES = ("cutter", "raider", "barge", "station", "cache", "beacon",
-          "pulse", "needle", "kite", "planet", "moon", "station_core")
+          "pulse", "needle", "kite", "planet", "moon", "station_core", "tug", "lighter",
+          "cruise_gate", "jump_gate")
+MINING_MESHES = ("cinder_works", "lark_prospector", "mule_excavator", "survey_laser", "deep_cut_laser")
+TRAFFIC_MESHES = ("line_freighter", "ore_shuttle", "dock_tender")
+MESHES += MINING_MESHES + ("shipyard_bay",) + TRAFFIC_MESHES + ("bellwether_array", "kiln_depot")
 
 
 def material_colors(path):
@@ -65,10 +69,11 @@ def compact_box(vertices, faces):
 
 
 def mesh(name):
-    colors = material_colors(MODELS / f"{name}.mtl")
+    folder = MODELS / "mining" if name in MINING_MESHES else MODELS
+    colors = material_colors(folder / f"{name}.mtl")
     vertices, faces, body = [], [], []
-    compact = name in ("station_core", "barge")
-    for line in (MODELS / f"{name}.obj").read_text().splitlines():
+    compact = name in MINING_MESHES + TRAFFIC_MESHES or name in ("station", "station_core", "barge", "cruise_gate", "jump_gate", "shipyard_bay")
+    for line in (folder / f"{name}.obj").read_text().splitlines():
         fields = line.split()
         if not fields:
             continue
@@ -97,9 +102,37 @@ def mesh(name):
         faces = [(*(remap[i] for i in face[:3]), *face[3:]) for face in faces]
     else:
         faces = body
-    if not vertices or not faces or len(vertices)>65535 or len(faces)>65535:
+    if not vertices or not faces or len(vertices)>8192 or len(faces)>16384:
         raise ValueError(f"invalid mesh size for {name}")
     return vertices, faces
+
+
+def beveled_box(vertices, faces, center, half_size, bevel, color):
+    x, y, z = center
+    w, h, d = half_size
+    rim = ((-w+bevel, -d), (w-bevel, -d), (w, -d+bevel), (w, d-bevel),
+           (w-bevel, d), (-w+bevel, d), (-w, d-bevel), (-w, -d+bevel))
+    base = len(vertices)
+    vertices.extend((x+dx, y+dy, z+dz) for dy in (-h, h) for dx, dz in rim)
+
+    def face(a, b, c):
+        faces.append(pack_face(vertices, (base+a, base+b, base+c), color))
+
+    for i in range(1, 7):
+        face(0, i, i+1)
+        face(8, i+9, i+8)
+    for i in range(8):
+        j = (i+1) % 8
+        face(i, j+8, j)
+        face(i, i+8, j+8)
+
+
+def repair_panel(vertices, faces):
+    # Vale's mismatched service panel behind the canopy on the port side of the spine.
+    beveled_box(vertices, faces, (-4.2, 10.36, -12), (4.4, .58, 8.5), 1.5, (184, 96, 65))
+    beveled_box(vertices, faces, (-4.2, 10.99, -16), (3.15, .08, .9), .25, (231, 173, 100))
+    for x, z in product((-7.1, -1.3), (-18.7, -5.3)):
+        beveled_box(vertices, faces, (x, 11.02, z), (.48, .18, .48), .12, (193, 205, 211))
 
 
 def main():
@@ -107,6 +140,8 @@ def main():
         stream.write(struct.pack("<4sI",b"BCM1",len(MESHES)))
         for name in MESHES:
             vertices, faces = mesh(name)
+            if name == "cutter":
+                repair_panel(vertices, faces)
             stream.write(struct.pack("<16sHH",name.encode(),len(vertices),len(faces)))
             for vertex in vertices:
                 stream.write(struct.pack("<3f",*vertex))

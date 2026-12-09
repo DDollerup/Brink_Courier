@@ -47,11 +47,12 @@ The chase camera follows the courier’s local flight orientation while easing i
 ## Flight interface
 
 - Use 10/30/60 as a rough composition target. The Cutter and sight anchor the foreground. Local ships, stations, and obstacles provide midground context. Leave most of the view to the distant planet, moon, and starfield. Keep distant surfaces muted so they support scale and preserve contact readability.
+- At the Vein Field, the ship and sight anchor the foreground and the asteroid silhouette sits in the midground. Contract Auto Travel stops roughly 1.1 km beyond the rock’s near edge. The Survey and Deep-Cut lasers reach 1.55 km and 2.10 km, so mining leaves room to see the far side of the silhouette and plan the next pass.
 - On the Breakwater approach, the Cutter is the foreground reference, the illuminated collar and pier are the midground, and the station’s main structure and surrounding space fill the distance. Docking range is measured to the approach berth. The main hull sits roughly 2 km behind it.
 - Use the chase lens for local mesh and HUD projection. Target brackets grow as contacts approach, with a minimum size for distant contacts. The HUD reports range from the Cutter. The planet and moon hold their angular size and position against the stars as the Cutter travels within the sector, and respond to camera rotation.
 - Reserve the central field for steering, target acquisition, and fire. The sight moves with the left stick and the chase camera follows the courier. A separate cyan hexagon marks where to aim for a tracked target’s lead.
 - Place the current objective in the upper-left strip. Use the lower-left strip for radio lines and control hints. Keep hull, shield, boost, weapon power, and speed together in the lower-right status panel. Stack the hardpoint list above it so arming state and missile rounds can be read without looking through the sight.
-- Put optional radar on Circle. It uses concentric rings, a center arrow, and distinct contact pips. The flight marker remains readable when radar is closed.
+- Toggle the Local Map with D-pad Left. In flight, Circle clears the selected target. It uses concentric rings, a center arrow, and distinct contact pips. The flight marker remains readable when radar is closed.
 - Put the off-screen marker near the view edge and rotate an arrow toward its bearing. Retain the waypoint label and distance.
 - Use DejaVu Sans for the prototype wordmark and DejaVu Sans Mono for cockpit labels and measurements. Keep task-critical text in the larger sizes. Review the smallest support labels on the handheld before finalizing typography.
 
