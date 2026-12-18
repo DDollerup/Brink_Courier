@@ -381,3 +381,7 @@ Append an entry at the end when you hand off or finish work. Keep it to a few li
 - tools/pack_engine_loops.py and assets/engine-cues.bin lock the entire motor spectrum to a common cycle. src/engine_audio.c blends correlated stems linearly. Boost samples and engine gains unchanged. src/soundtrack.[ch] and src/main.c halve music including the intro. All 19 score tracks measured 0.5×.
 - All eight host suites passed. Audio thread independently confirmed no slow wobble in six 30 s host renders (build-host/stable207). Separate BKCR00016 Slot 2 run recorded 64 s of Vita digital output in build-vita/stable207/Vita-engine.wav. Stable cycles at 0/25/50/75/100% and cruise, no clipping or output errors. Music present through the recorded ending. Empty count rose from 0 at 60 s to 213 after diagnostic export. Physical speakers unmeasured.
 - Restored test title and removed temporary data. Installed both changed normal BKCR00001 02.07 VPK files with readback verification. All five player save/settings checksums unchanged. Left closed for listening.
+
+### 2026-12-18 — Multi-computer development
+- Published the 02.07 game sources, packed assets, media, editable models and tests to origin/main in b6fc5ae. Added docs/development.md, README.md guidance, tools/test_desktop.sh and .github/workflows/desktop.yml for clean desktop builds on local and cloud machines.
+- All nine host tests passed from a clean checkout with FFmpeg. First hosted test run pending at commit time. Saves, device backups and build directories remain local.

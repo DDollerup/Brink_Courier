@@ -2,6 +2,7 @@
 
 A PlayStation Vita homebrew space-trading and combat prototype. The playable build covers Chapter 1, **First Light at Breakwater**. The design covers all 16 chapters.
 
+- [Working across computers and running cloud tests](docs/development.md)
 - [Game design, campaign, and tutorial](docs/game-design.md)
 - [Chapter 1 screenplay and cutscene cues](docs/chapter-one-screenplay.md)
 - [Visual guide, interface captures, and model references](docs/visual-guide.md)
