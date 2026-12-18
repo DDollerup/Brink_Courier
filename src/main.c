@@ -22,6 +22,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "engine_audio.h"
+#include "intro.h"
 #ifdef BRINK_VITA
 #include <psp2/ctrl.h>
 #include <psp2/io/stat.h>
@@ -53,36 +55,12 @@ typedef struct {
     unsigned count;
 } View;
 enum { STATION_BAR_HEIGHT=36 };
-typedef struct {
-    SDL_AudioDeviceID device;
-    Uint8 *samples;
-    Uint32 length;
-} EngineAudio;
 typedef struct { int x,y; float depth; } Point;
 
 static const Lens flight_lens={AIM_X/2.0f,AIM_Y/2.0f,FLIGHT_FOCAL/2.0f,0,0,SCENE_WIDTH,SCENE_HEIGHT};
 static const SDL_Color paper={232,237,242,255}, muted={166,187,203,255},
                        ice={135,232,229,255}, amber={239,183,106,255}, red={250,143,131,255};
-static const SDL_Color route_highlight={111,255,194,255};
-
-static EngineAudio open_engine_audio(const char *path) {
-    EngineAudio audio={0};
-    SDL_AudioSpec format;
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO)==0 && SDL_LoadWAV(path,&format,&audio.samples,&audio.length)) {
-        format.samples=1024;
-        audio.device=SDL_OpenAudioDevice(NULL,0,&format,NULL,0);
-        if (audio.device) SDL_PauseAudioDevice(audio.device,0);
-    }
-    if (!audio.device) SDL_Log("Cutter audio unavailable: %s",SDL_GetError());
-    return audio;
-}
-
-static void play_engine_audio(const EngineAudio *audio) {
-    if (!audio->device) return;
-    SDL_ClearQueuedAudio(audio->device);
-    if (SDL_QueueAudio(audio->device,audio->samples,audio->length)<0)
-        SDL_Log("Could not play the Cutter audio: %s",SDL_GetError());
-}
+static const SDL_Color route_highlight={104,244,197,255};
 
 static unsigned read_le(const unsigned char *p, unsigned size) {
     unsigned result=0;
@@ -156,11 +134,6 @@ static void blit(const View *v, const char *name, int x, int y, int w, int h) {
     bool focused=!strcmp(name,"focus");
     if (focused || !strcmp(name,"row")) blit_menu_row(v->renderer,texture,dst,focused);
     else SDL_RenderCopy(v->renderer,texture,NULL,&dst);
-}
-static void rotated(const View *v, const char *name, int x, int y, int size, float angle) {
-    SDL_Texture *texture=asset(v,name);
-    if (texture) SDL_RenderCopyEx(v->renderer,texture,NULL,
-        &(SDL_Rect){x-size/2,y-size/2,size,size},angle,NULL,SDL_FLIP_NONE);
 }
 static const struct { const char *tag; unsigned columns; } control_glyphs[] = {
     {"[CROSS]",2}, {"[CIRCLE]",2}, {"[SQUARE]",2}, {"[TRIANGLE]",2},
@@ -284,9 +257,9 @@ static void meter(const View *v, int x, int y, int width, float amount, const ch
 static Point project(Camera c, Vec pos) {
     Vec delta=sub(pos,c.origin);
     float z=dot(delta,c.forward);
-    float magnification=2*flight_lens.focal/fmaxf(z,15);
+    float magnification=FLIGHT_FOCAL/fmaxf(z,15);
     return (Point){AIM_X+(int)clamp(dot(delta,c.right)*magnification,-8000,8000),
-                   AIM_Y-(int)clamp(dot(delta,c.up)*magnification,-8000,8000),z};
+                   (int)c.aim_y-(int)clamp(dot(delta,c.up)*magnification,-8000,8000),z};
 }
 
 static float projected_span(float width,float depth) {
@@ -361,7 +334,7 @@ static void draw_gate_guides(const View *v,const Game *g,Camera c,Lens lens) {
     unsigned first=0,count=2*(g->stage==FREE_FLIGHT ? CRUISE_LANE_COUNT : BELLWETHER_LANE);
     if (g->stage==TUG) {
         if (g->tug_lesson!=TUG_GATE_ENTRY) return;
-        first=2*CARGO_LANE;
+        first=tug_gate(g);
         count=first+1;
     }
     for (unsigned gate=first;gate<count;gate++) {
@@ -371,6 +344,23 @@ static void draw_gate_guides(const View *v,const Game *g,Camera c,Lens lens) {
             dot(sub(center,c.origin),c.forward)<8) continue;
         mesh_draw_gate_guide(v->scene,c,lens,center,axis);
     }
+}
+
+static void draw_vein_sparks(SDL_Renderer *renderer,Point contact,unsigned mount) {
+    enum { SPARK_PERIOD_MS=140 };
+    static const int offsets[][2]={{-15,-8},{-6,-16},{8,-14},{16,-4},{10,9},{-11,10}};
+    SDL_Rect sparks[sizeof(offsets)/sizeof(offsets[0])];
+    unsigned now=SDL_GetTicks()+mount*53;
+    for (unsigned i=0;i<sizeof(offsets)/sizeof(offsets[0]);i++) {
+        unsigned age=(now+i*23)%SPARK_PERIOD_MS;
+        int size=age<SPARK_PERIOD_MS/2 ? 2 : 1;
+        sparks[i]=(SDL_Rect){
+            contact.x+offsets[i][0]*(int)age/SPARK_PERIOD_MS,
+            contact.y+offsets[i][1]*(int)age/SPARK_PERIOD_MS,size,size
+        };
+    }
+    SDL_SetRenderDrawColor(renderer,255,208,127,255);
+    SDL_RenderFillRects(renderer,sparks,sizeof(sparks)/sizeof(sparks[0]));
 }
 
 static void world(const View *v, const Game *g, Camera c, Vec aim) {
@@ -399,7 +389,7 @@ static void world(const View *v, const Game *g, Camera c, Vec aim) {
     // Scale all lens coordinates together. The display and HUD keep their original projection.
     float width_ratio=(float)surface.w/SCENE_WIDTH;
     float height_ratio=(float)surface.h/SCENE_HEIGHT;
-    const Lens lens={flight_lens.x*width_ratio,flight_lens.y*height_ratio,flight_lens.focal*width_ratio,
+    const Lens lens={flight_lens.x*width_ratio,c.aim_y*.5f*height_ratio,flight_lens.focal*width_ratio,
                      0,0,surface.w,surface.h};
     mesh_begin_flight(v->scene,c,lens);
     mesh_draw_distant_sector(v->scene,c,lens);
@@ -409,13 +399,45 @@ static void world(const View *v, const Game *g, Camera c, Vec aim) {
     if (objects&MISSION_TUG_LIGHTER) {
         if (objects&MISSION_TUG_PICKUP)
             mesh_draw_breakwater(v->scene,c,lens,tug_pickup);
-        float barge_yaw=g->tug_lesson<TUG_SECURED ? 0 : atan2f(g->tow_direction.x,g->tow_direction.z);
-        mesh_draw(v->scene,LIGHTER_MESH,c,lens,g->barge,barge_yaw,0,0,1);
+        if (g->tow_contract) {
+            const TowOffer *offer=&tow_offers[g->tow_contract-1];
+            static const struct {
+                MeshId mesh;
+                float height;
+                unsigned columns;
+                uint32_t stencil[5];
+            } pods[]={
+                [POD_RIVET]={POD_RIVET_MESH,10.74f,19,{0x77573,0x21525,0x23523,0x21525,0x27275}},
+                [POD_HALO]={POD_HALO_MESH,8.74f,15,{0x7125,0x5155,0x5177,0x5155,0x7755}},
+                [POD_THREAD]={POD_THREAD_MESH,12.70f,23,{0x327357,0x551552,0x573372,0x551552,0x357552}},
+            };
+            mesh_draw_attitude(v->scene,FREIGHT_TRAILER_MESH,c,lens,g->barge,g->tow_attitude,0,1);
+            for (int socket=0;socket<TRAILER_SOCKETS;socket++) {
+                Vec mount=add(g->barge,add(scale(g->tow_attitude.up,1.5f),
+                                           scale(g->tow_attitude.forward,(socket-1)*25)));
+                FreightPod pod=offer->pods[socket];
+                mesh_draw_attitude(v->scene,pods[pod].mesh,c,lens,mount,g->tow_attitude,0,1);
+                Vec plate=add(mount,scale(g->tow_attitude.up,pods[pod].height));
+                mesh_draw_stencil(v->scene,c,lens,plate,g->tow_attitude,19,4.6f,pods[pod].stencil,pods[pod].columns);
+            }
+            mesh_draw_mining_station(v->scene,c,lens,system_sites[MAP_MINING_STATION].position);
+            if (g->tug_lesson>=TUG_DOCK_APPROACH) {
+                Vec bay=tow_offer_destination(g->tow_contract-1);
+                mesh_draw(v->scene,DOCK_TENDER_MESH,c,lens,add(bay,vec(135*offer->side,0,80)),0,0,0,1);
+            }
+        } else mesh_draw_attitude(v->scene,LIGHTER_MESH,c,lens,g->barge,g->tow_attitude,0,1);
         if (objects&MISSION_TUG_TRAFFIC)
             mesh_draw(v->scene,BARGE_MESH,c,lens,vec(990,140,-4380),-.4f,0,0,1);
         if (objects&MISSION_HANDOFF_BEACON)
             mesh_draw(v->scene,BEACON_MESH,c,lens,chapter_waypoint(g).position,0,0,0,3);
-        mesh_draw_attitude(v->scene,TUG_MESH,c,lens,g->position,g->attitude,g->bank,1);
+        mesh_draw_attitude(v->scene,g->tow_contract ? YARD_LORRY_MESH : TUG_MESH,c,lens,
+                           g->position,g->attitude,g->bank,1);
+        if (g->tow_contract) {
+            static const uint32_t yard[5]={0x3325,0x5555,0x5372,0x5552,0x3552};
+            Attitude body=bank_attitude(g->attitude,g->bank);
+            Vec plate=add(g->position,add(scale(body.up,5.82f),scale(body.forward,7.5f)));
+            mesh_draw_stencil(v->scene,c,lens,plate,body,8,2.4f,yard,15);
+        }
         draw_gate_guides(v,g,c,lens);
         speed_particles_draw(&v->speed_particles,v->scene,c,lens,g);
         present_mesh_region(v,v->flight_layer,&surface);
@@ -437,20 +459,21 @@ static void world(const View *v, const Game *g, Camera c, Vec aim) {
         mesh_draw(v->scene,CACHE_MESH,c,lens,g->cargo,.52f,.18f,.15f,1);
     for (int i=0;i<ENEMY_COUNT;i++) if (g->enemies[i].alive) {
         const Enemy *e=&g->enemies[i];
-        mesh_draw(v->scene,enemy_model(i),c,lens,e->position,e->yaw,e->pitch,e->bank,enemy_scale(i));
+        mesh_draw_shielded(v->scene,enemy_model(i),c,lens,e->position,attitude_at(e->yaw,e->pitch),
+                           e->bank,enemy_scale(i),e->shield_ripple);
     }
     if (g->stage==FREE_FLIGHT) {
         mesh_draw_mining_station(v->scene,c,lens,system_sites[MAP_MINING_STATION].position);
         mesh_draw(v->scene,BELLWETHER_MESH,c,lens,system_sites[MAP_BELLWETHER].position,0,0,0,1);
         mesh_draw(v->scene,KILN_DEPOT_MESH,c,lens,system_sites[MAP_KILN].position,0,0,0,1);
         mesh_draw_quarry(v->scene,c,lens,g);
-        static const MeshId traffic_models[TRAFFIC_COUNT]={
+        static const MeshId traffic_models[TRAFFIC_SCHEDULE_COUNT]={
             [TRAFFIC_FREIGHT]=LINE_FREIGHTER_MESH,[TRAFFIC_ORE]=ORE_SHUTTLE_MESH,[TRAFFIC_TENDER]=DOCK_TENDER_MESH,
         };
-        for (unsigned id=0;id<TRAFFIC_COUNT;id++) {
+        for (unsigned id=0;id<traffic_count(g);id++) {
             if (!traffic_nearby(g,id,TRAFFIC_CONTACT_RANGE)) continue;
             const TrafficShip *ship=&g->traffic[id];
-            mesh_draw(v->scene,traffic_models[id],c,lens,ship->position,ship->yaw,ship->pitch,0,1);
+            mesh_draw_traffic(v->scene,traffic_models[id%TRAFFIC_SCHEDULE_COUNT],c,lens,ship);
         }
     }
     mesh_draw_player(v->scene,c,lens,g,ship_model_scale(g),aim);
@@ -468,6 +491,9 @@ static void world(const View *v, const Game *g, Camera c, Vec aim) {
             SDL_RenderDrawLineF(v->renderer,start.x+i,start.y,end.x+i,end.y);
         SDL_SetRenderDrawColor(v->renderer,220,255,194,255);
         SDL_RenderDrawLineF(v->renderer,start.x,start.y,end.x,end.y);
+        if (beam->vein_contact && end.x>=-16 && end.x<WIDTH+16 &&
+            end.y>=-16 && end.y<HEIGHT+16)
+            draw_vein_sparks(v->renderer,end,(unsigned)mount);
     }
     if (mining_field(g)) for (unsigned rock=0;rock<MINING_ROCKS;rock++) {
         const QuarryState *state=&g->mining.quarry[rock];
@@ -502,24 +528,89 @@ static void ship_preview(const View *v,const Game *g,ItemId inspected) {
     present_mesh_layer(v,v->mesh_layer);
 }
 
-static int target_glyph_stroke(int size,bool brackets) {
-    return (int)fmaxf(1,roundf(3*size/(brackets ? 53.f : 33.f)));
+typedef enum { MARK_OBJECTIVE, MARK_CRUISE, MARK_JUMP, MARK_DOCK, MARK_HOSTILE,
+               MARK_FRIENDLY, MARK_ROUTE } Marker;
+
+static Marker waypoint_marker(const Game *g,Waypoint nav) {
+    if (g->gate_transit.active || g->route.plotted) return MARK_ROUTE;
+    if (g->stage==TUG && g->tug_lesson==TUG_GATE_ENTRY) return MARK_CRUISE;
+    if (nav.label && (!strncmp(nav.label,"DOCK",4) ||
+        (g->stage==FREE_FLIGHT && g->mining.status==CONTRACT_REPORT))) return MARK_DOCK;
+    return MARK_OBJECTIVE;
 }
 
-static float target_trail_radius(int size,bool brackets,int stroke,bool route) {
-    // Both strokes are the same width. Their centre lines also need the gap between them.
-    float spacing=stroke+3.f;
-    float glyph_radius=route ? (float)(size/2) : size*(brackets ? 24.f/53 : 15.f/33);
-    return glyph_radius+(brackets ? spacing : 1.41421356f*spacing);
+static SDL_Color marker_color(Marker marker) {
+    static const SDL_Color cruise={120,156,183,255}, jump={194,155,234,255},
+                           dock={208,231,242,255}, hostile={255,121,111,255};
+    switch (marker) {
+        case MARK_CRUISE: return cruise;
+        case MARK_JUMP: return jump;
+        case MARK_DOCK: return dock;
+        case MARK_HOSTILE: return hostile;
+        case MARK_FRIENDLY: return ice;
+        case MARK_ROUTE: return route_highlight;
+        default: return amber;
+    }
 }
 
-static void draw_route_glyph(const View *v,int x,int y,int size) {
-    int r=size/2;
-    SDL_Point outline[]={{x,y-r},{x+r,y},{x,y+r},{x-r,y},{x,y-r}};
-    SDL_SetRenderDrawColor(v->renderer,route_highlight.r,route_highlight.g,route_highlight.b,255);
-    SDL_RenderDrawLines(v->renderer,outline,5);
-    SDL_RenderDrawLine(v->renderer,x-7*size/33,y+2*size/33,x,y-5*size/33);
-    SDL_RenderDrawLine(v->renderer,x,y-5*size/33,x+7*size/33,y+2*size/33);
+typedef struct { const SDL_Point *points; unsigned count; } GlyphStroke;
+
+static const GlyphStroke *marker_strokes(Marker marker,unsigned *count) {
+    static const SDL_Point diamond[]={{0,-10},{10,0},{0,10},{-10,0},{0,-10}};
+    static const SDL_Point inner_diamond[]={{0,-7},{7,0},{0,7},{-7,0},{0,-7}};
+    static const SDL_Point chevron[]={{-3,1},{0,-2},{3,1}};
+    static const SDL_Point left_arc[]={{-3,-9},{-7,-7},{-10,-3},{-10,3},{-7,7},{-3,9}};
+    static const SDL_Point right_arc[]={{3,-9},{7,-7},{10,-3},{10,3},{7,7},{3,9}};
+    static const SDL_Point hexagon[]={{-5,-9},{5,-9},{10,0},{5,9},{-5,9},{-10,0},{-5,-9}};
+    static const SDL_Point inner_hexagon[]={{-4,-6},{4,-6},{7,0},{4,6},{-4,6},{-7,0},{-4,-6}};
+    static const SDL_Point dock[]={{-8,-7},{-8,7},{8,7},{8,-7}};
+    static const SDL_Point triangle[]={{0,-8},{6,5},{-6,5},{0,-8}};
+    static const SDL_Point nw[]={{-10,-5},{-10,-10},{-5,-10}};
+    static const SDL_Point ne[]={{5,-10},{10,-10},{10,-5}};
+    static const SDL_Point se[]={{10,5},{10,10},{5,10}};
+    static const SDL_Point sw[]={{-5,10},{-10,10},{-10,5}};
+#define STROKE(line) {line, sizeof(line)/sizeof(*(line))}
+    static const GlyphStroke shapes[][5]={
+        [MARK_OBJECTIVE]={STROKE(diamond)}, [MARK_CRUISE]={STROKE(left_arc),STROKE(right_arc)},
+        [MARK_JUMP]={STROKE(hexagon),STROKE(inner_hexagon)}, [MARK_DOCK]={STROKE(dock)},
+        [MARK_HOSTILE]={STROKE(nw),STROKE(ne),STROKE(se),STROKE(sw),STROKE(triangle)},
+        [MARK_FRIENDLY]={STROKE(nw),STROKE(ne),STROKE(se),STROKE(sw)},
+        [MARK_ROUTE]={STROKE(diamond),STROKE(inner_diamond),STROKE(chevron)},
+    };
+#undef STROKE
+    static const unsigned counts[]={1,2,2,1,5,4,3};
+    *count=counts[marker];
+    return shapes[marker];
+}
+
+static void draw_glyph_stroke(SDL_Renderer *renderer,SDL_Point points[],unsigned count,int weight) {
+    SDL_RenderDrawLines(renderer,points,count);
+    if (weight<2) return;
+    for (unsigned p=0;p<count;p++) points[p].x++;
+    SDL_RenderDrawLines(renderer,points,count);
+    if (weight<3) return;
+    for (unsigned p=0;p<count;p++) { points[p].x--; points[p].y++; }
+    SDL_RenderDrawLines(renderer,points,count);
+}
+
+static void draw_marker(const View *v,int x,int y,int size,Marker marker,bool locked) {
+    unsigned count;
+    const GlyphStroke *strokes=marker_strokes(marker,&count);
+    const SDL_Color color=marker_color(marker);
+    SDL_SetRenderDrawColor(v->renderer,color.r,color.g,color.b,255);
+    for (unsigned s=0;s<count;s++) {
+        SDL_Point points[7];
+        int span=marker==MARK_HOSTILE && s==4 && size>26 ? 19 : size;
+        for (unsigned p=0;p<strokes[s].count;p++) {
+            SDL_Point unit=strokes[s].points[p];
+            points[p]=(SDL_Point){x+span*unit.x/20,y+span*unit.y/20};
+            if (marker==MARK_HOSTILE && s==4 && size>26) points[p].y-=size/2+9;
+        }
+        bool detail=(marker==MARK_JUMP || marker==MARK_ROUTE) && s>0;
+        int weight=detail && size<34 ? 1 : size>=20 ? 3 : size>=14 ? 2 : 1;
+        if (marker==MARK_HOSTILE || marker==MARK_FRIENDLY) weight=size<14 ? 1 : locked ? 3 : 2;
+        draw_glyph_stroke(v->renderer,points,strokes[s].count,weight);
+    }
 }
 
 static bool marker_on_screen(Point p) {
@@ -540,25 +631,19 @@ static SDL_Rect marker_inline_label(Point p,int extent,const char *distance) {
 }
 
 static void indicate(const View *v,Camera c,Vec pilot,Vec location,Point p,
-                     const char *symbol,const char *label,int size) {
-    float range=length(sub(location,pilot));
-    bool route=!strcmp(symbol,"route");
-    bool hostile_lock=!strcmp(symbol,"hostile_lock");
-    if (hostile_lock) symbol="lock";
+                     Marker marker,const char *label,int size,bool locked) {
+    SDL_Color color=marker_color(marker);
     char distance[58];
-    if (label) marker_distance(distance,label,range);
+    if (label) marker_distance(distance,label,length(sub(location,pilot)));
     if (marker_on_screen(p)) {
-        if (route) draw_route_glyph(v,p.x,p.y,size);
-        else blit(v,symbol,p.x-size/2,p.y-size/2,size,size);
+        draw_marker(v,p.x,p.y,size,marker,locked);
         if (!label) return;
-        bool brackets=!strcmp(symbol,"lock") || !strcmp(symbol,"contact");
-        int stroke=route ? 1 : target_glyph_stroke(size,brackets);
-        int extent=(int)ceilf(target_trail_radius(size,brackets,stroke,route)+stroke*.5f);
-        if (!strcmp(symbol,"lock"))
+        int extent=size/2+6;
+        if (marker==MARK_FRIENDLY)
             text_at(v,p.x-size/2,p.y<143?p.y+extent+3:p.y-extent-25,distance,9,paper);
         else {
             SDL_Rect box=marker_inline_label(p,extent,distance);
-            text_at(v,box.x,box.y,distance,9,route ? route_highlight : paper);
+            text_at(v,box.x,box.y,distance,9,marker==MARK_ROUTE ? color : paper);
         }
         return;
     }
@@ -567,51 +652,37 @@ static void indicate(const View *v,Camera c,Vec pilot,Vec location,Point p,
     if (fabsf(x)+fabsf(y)<2) x=1;
     float fit=fmaxf(fabsf(x)/356,fabsf(y)/119);
     int px=AIM_X+(int)(x/fit), py=AIM_Y+(int)(y/fit);
-    float degrees=atan2f(x,-y)*57.29578f;
-    if (route || hostile_lock) {
-        float ux=x/hypotf(x,y),uy=y/hypotf(x,y);
-        SDL_Color color=hostile_lock ? red : route_highlight;
-        if (hostile_lock) {
-            if (px+16>=FLIGHT_STATUS_X && py+16>=FLIGHT_STATUS_Y) px=FLIGHT_STATUS_X-18;
-            if (px+16>=FLIGHT_LOCAL_MAP_X && py-16<FLIGHT_LOCAL_MAP_Y+FLIGHT_LOCAL_MAP_SIZE)
-                px=FLIGHT_LOCAL_MAP_X-18;
-            blit(v,"contact",px-16,py-16,32,32);
-        }
-        SDL_Point head[]={{px-(int)(ux*7+uy*8),py-(int)(uy*7-ux*8)},
-                          {px+(int)(ux*10),py+(int)(uy*10)},
-                          {px-(int)(ux*7-uy*8),py-(int)(uy*7+ux*8)}};
-        SDL_SetRenderDrawColor(v->renderer,color.r,color.g,color.b,255);
-        SDL_RenderDrawLines(v->renderer,head,3);
-        if (hostile_lock) {
-            for (int i=0;i<3;i++) {
-                head[i].x+=(fabsf(ux)<fabsf(uy));
-                head[i].y+=(fabsf(ux)>=fabsf(uy));
-            }
-            SDL_RenderDrawLines(v->renderer,head,3);
-        }
-    } else rotated(v,"arrow",px,py,42,degrees);
+    bool hostile_lock=marker==MARK_HOSTILE && locked;
+    if (hostile_lock) {
+        if (px+16>=FLIGHT_STATUS_X && py+16>=FLIGHT_STATUS_Y) px=FLIGHT_STATUS_X-18;
+        if (px+16>=FLIGHT_LOCAL_MAP_X && py-16<FLIGHT_LOCAL_MAP_Y+FLIGHT_LOCAL_MAP_SIZE)
+            px=FLIGHT_LOCAL_MAP_X-18;
+        draw_marker(v,px,py,22,MARK_HOSTILE,false);
+    }
+    float ux=x/hypotf(x,y),uy=y/hypotf(x,y);
+    int offset=hostile_lock ? 15 : 0;
+    SDL_Point head[]={{px+(int)(ux*(offset-6)+uy*7),py+(int)(uy*(offset-6)-ux*7)},
+                      {px+(int)(ux*(offset+9)),py+(int)(uy*(offset+9))},
+                      {px+(int)(ux*(offset-6)-uy*7),py+(int)(uy*(offset-6)+ux*7)}};
+    SDL_SetRenderDrawColor(v->renderer,color.r,color.g,color.b,255);
+    draw_glyph_stroke(v->renderer,head,3,2);
     if (!label) return;
     int width=((int)strlen(distance)+1)*9;
     text_at(v,(int)clamp(px-width/2,FLIGHT_WEAPON_STRIP_RIGHT,WIDTH-width-12),py+18,
-            distance,9,route ? route_highlight : amber);
-}
-
-static int diamond_extent(int size) {
-    int stroke=target_glyph_stroke(size,false);
-    return (int)ceilf(target_trail_radius(size,false,stroke,false)+stroke*.5f);
+            distance,9,color);
 }
 
 static void indicate_gate(const View *v,Camera c,Vec pilot,Vec gate,const char *label,Point dock,
-                          const char *dock_label,float dock_range) {
+                          const char *dock_label,float dock_range,bool selected) {
     Point p=project(c,gate);
     if (!label || !marker_on_screen(p) || !marker_on_screen(dock)) {
-        indicate(v,c,pilot,gate,p,"mark",label,26);
+        if (marker_on_screen(p) || selected) indicate(v,c,pilot,gate,p,MARK_CRUISE,label,20,selected);
         return;
     }
 
     char distance[58];
     marker_distance(distance,label,length(sub(gate,pilot)));
-    int extent=diamond_extent(26),dock_extent=diamond_extent(33);
+    int extent=16,dock_extent=21;
     SDL_Rect box=marker_inline_label(p,extent,distance);
     SDL_Rect dock_glyph={dock.x-dock_extent-3,dock.y-dock_extent-3,2*dock_extent+6,2*dock_extent+6};
     SDL_Rect dock_text={0};
@@ -628,17 +699,17 @@ static void indicate_gate(const View *v,Camera c,Vec pilot,Vec gate,const char *
             box.y=(int)fminf(dock_glyph.y,dock_label ? dock_text.y : dock_glyph.y)-box.h-4;
     }
 
-    indicate(v,c,pilot,gate,p,"mark",NULL,26);
+    indicate(v,c,pilot,gate,p,MARK_CRUISE,NULL,20,selected);
     if (!SDL_HasIntersection(&box,&dock_glyph) && !SDL_HasIntersection(&box,&dock_text) &&
         !(box.y+box.h>FLIGHT_STATUS_Y && box.x+box.w>FLIGHT_STATUS_X))
         text_at(v,box.x,box.y,distance,9,paper);
 }
 
-static void radar_pip(const View *v, Camera c, Vec pos, const char *icon) {
+static void radar_pip(const View *v, Camera c, Vec pos, Marker marker) {
     Vec d=sub(pos,c.origin);
     float x=dot(d,c.right), y=-dot(d,c.forward);
     float factor=49/fmaxf(550,hypotf(x,y));
-    blit(v,icon,866+(int)(x*factor)-4,159+(int)(y*factor)-4,9,9);
+    draw_marker(v,866+(int)(x*factor),159+(int)(y*factor),10,marker,false);
 }
 
 static void draw_local_map(const View *v,const Game *g,Waypoint nav) {
@@ -647,14 +718,18 @@ static void draw_local_map(const View *v,const Game *g,Waypoint nav) {
     blit(v,"radar",FLIGHT_LOCAL_MAP_X,FLIGHT_LOCAL_MAP_Y,FLIGHT_LOCAL_MAP_SIZE,FLIGHT_LOCAL_MAP_SIZE);
     text_at(v,805,83,"LOCAL MAP",9,ice);
     blit(v,"grid",809,102,114,114);
-    if (g->handoff==SCENE_NONE && nav.label) radar_pip(v,radar,nav.position,"pip_nav");
+    if (docking_pending(g)) {
+        radar_pip(v,radar,dock_waypoint(g).position,MARK_DOCK);
+    } else if (g->handoff==SCENE_NONE && nav.label) {
+        radar_pip(v,radar,nav.position,waypoint_marker(g,nav));
+    }
     if (mission_objects(g)&(MISSION_PLOVER|MISSION_TUG_LIGHTER))
-        radar_pip(v,radar,g->barge,"pip_friend");
+        radar_pip(v,radar,g->barge,MARK_FRIENDLY);
     for (int i=0;i<ENEMY_COUNT;i++)
-        if (g->enemies[i].alive) radar_pip(v,radar,g->enemies[i].position,"pip_enemy");
-    for (unsigned id=0;id<TRAFFIC_COUNT;id++)
+        if (g->enemies[i].alive) radar_pip(v,radar,g->enemies[i].position,MARK_HOSTILE);
+    for (unsigned id=0;id<traffic_count(g);id++)
         if (traffic_nearby(g,id,TRAFFIC_RADAR_RANGE))
-            radar_pip(v,radar,g->traffic[id].position,"pip_friend");
+            radar_pip(v,radar,g->traffic[id].position,MARK_FRIENDLY);
 }
 
 static int hostile_marker_size(const View *v,int id,float depth,bool selected) {
@@ -666,50 +741,48 @@ static void draw_target_trail(const View *v,const Game *g,Camera camera,TargetCa
                               const Vec *route_marker) {
     if (!target.selection || !flight_target_visible(g,target.position)) return;
     Point p=project(camera,target.position);
-    bool brackets=target.selection==VECTOR_HOSTILE || target.selection==VECTOR_FRIENDLY;
+    Marker marker=target.selection==VECTOR_HOSTILE ? MARK_HOSTILE :
+                  target.selection==VECTOR_FRIENDLY ? MARK_FRIENDLY :
+                  target.selection==VECTOR_GATE ? MARK_CRUISE :
+                  target.selection==VECTOR_STATION ? MARK_DOCK :
+                  target.selection==VECTOR_WAYPOINT ? waypoint_marker(g,chapter_waypoint(g)) : MARK_FRIENDLY;
+    bool brackets=marker==MARK_HOSTILE || marker==MARK_FRIENDLY;
     bool route=route_marker && !brackets && length(sub(target.position,*route_marker))<1;
-    int size=route ? ROUTE_GLYPH_SIZE : target.selection==VECTOR_HOSTILE ? hostile_marker_size(v,target.id,p.depth,locked) :
-             target.selection==VECTOR_FRIENDLY ? 48 : target.selection==VECTOR_GATE ? 26 : 33;
-    const char *glyph=brackets ? (locked || target.selection==VECTOR_FRIENDLY ? "lock" : "contact") : "mark";
-    if (!route) blit(v,glyph,p.x-size/2,p.y-size/2,size,size);
-    static const SDL_FPoint diamond[]={{0,-1},{1,0},{1,0},{0,1},{0,1},{-1,0},{-1,0},{0,-1}};
-    // The light follows the painted arms and leaves the gaps between corners dark.
-    static const SDL_FPoint corners[]={
-        {-1,-.5f},{-1,-1},{-1,-1},{-.5f,-1},
-        {.5f,-1},{1,-1},{1,-1},{1,-.5f},
-        {1,.5f},{1,1},{1,1},{.5f,1},
-        {-.5f,1},{-1,1},{-1,1},{-1,.5f},
-    };
-    const SDL_FPoint *edges=brackets ? corners : diamond;
-    unsigned segments=brackets ? 8 : 4;
-    int stroke=route ? 1 : target_glyph_stroke(size,brackets);
-    float radius=target_trail_radius(size,brackets,stroke,route);
+    if (route) marker=MARK_ROUTE;
+    int size=route ? ROUTE_GLYPH_SIZE : marker==MARK_HOSTILE ? hostile_marker_size(v,target.id,p.depth,locked) :
+             marker==MARK_FRIENDLY ? 48 : marker==MARK_CRUISE ? 20 : 29;
+    // Traffic has no other marker, and an unselected friendly needs a candidate outline.
+    if (target.selection==VECTOR_TRAFFIC || (marker==MARK_FRIENDLY && !locked))
+        draw_marker(v,p.x,p.y,size,marker,locked);
+    unsigned count;
+    const GlyphStroke *strokes=marker_strokes(marker,&count);
+    if (marker==MARK_HOSTILE) count--;
+    if (marker==MARK_ROUTE) count=1;
+    unsigned segments=0;
+    for (unsigned s=0;s<count;s++) segments+=strokes[s].count-1;
+    float radius=size/2.f+5;
     float head=(SDL_GetTicks()%1050)/1050.f;
     SDL_BlendMode blend;
     SDL_GetRenderDrawBlendMode(v->renderer,&blend);
     SDL_SetRenderDrawBlendMode(v->renderer,SDL_BLENDMODE_BLEND);
-    for (unsigned edge=0;edge<segments;edge++) {
-        SDL_FPoint a=edges[2*edge],b=edges[2*edge+1];
-        float dx=b.x-a.x,dy=b.y-a.y;
-        float edge_length=hypotf(dx,dy);
-        bool offset_x=fabsf(dy)>=fabsf(dx);
-        float normal_component=fmaxf(fabsf(dx),fabsf(dy))/edge_length;
-        int lines=(int)roundf(stroke/normal_component);
-        for (unsigned part=0;part<8;part++) {
-            float start=part/8.f,end=(part+1)/8.f;
+    SDL_Color color=marker_color(marker);
+    unsigned edge=0;
+    for (unsigned s=0;s<count;s++) for (unsigned j=1;j<strokes[s].count;j++,edge++) {
+        SDL_Point a=strokes[s].points[j-1],b=strokes[s].points[j];
+        float dx=(b.x-a.x)/10.f,dy=(b.y-a.y)/10.f;
+        for (unsigned part=0;part<6;part++) {
+            float start=part/6.f,end=(part+1)/6.f;
             float age=head-(edge+(start+end)*.5f)/segments;
             age-=floorf(age);
             if (age>.24f) continue;
-            float shine=1-age/.24f;
-            Uint8 alpha=(Uint8)((locked ? 245 : 210)*shine);
-            float x=p.x+(a.x+dx*start)*radius,y=p.y+(a.y+dy*start)*radius;
-            float to_x=p.x+(a.x+dx*end)*radius,to_y=p.y+(a.y+dy*end)*radius;
-            SDL_SetRenderDrawColor(v->renderer,205,255,241,alpha);
-            // Whole-pixel steps keep diagonal strokes from rasterizing onto the same line.
-            for (int line=0;line<lines;line++) {
-                int offset=line-lines/2;
-                int ox=offset_x ? offset : 0,oy=offset_x ? 0 : offset;
-                SDL_RenderDrawLineF(v->renderer,x+ox,y+oy,to_x+ox,to_y+oy);
+            Uint8 alpha=(Uint8)((locked ? 245 : 210)*(1-age/.24f));
+            float x=p.x+(a.x/10.f+dx*start)*radius,y=p.y+(a.y/10.f+dy*start)*radius;
+            float to_x=p.x+(a.x/10.f+dx*end)*radius,to_y=p.y+(a.y/10.f+dy*end)*radius;
+            SDL_SetRenderDrawColor(v->renderer,color.r,color.g,color.b,alpha);
+            SDL_RenderDrawLineF(v->renderer,x,y,to_x,to_y);
+            if (size>=20) {
+                bool vertical=fabsf(dy)>=fabsf(dx);
+                SDL_RenderDrawLineF(v->renderer,x+vertical,y+!vertical,to_x+vertical,to_y+!vertical);
             }
         }
     }
@@ -759,6 +832,7 @@ static const char *flight_hints(const View *v,const Game *g,Waypoint waypoint,bo
         return v->controller_connected ? "Cruise Gate transit    Hold [TRIANGLE] to take over after exit" :
             "Cruise Gate transit    Hold Ctrl to take over after exit";
     }
+    if (docking_pending(g)) return "[CIRCLE]  Cancel docking";
     if (g->handoff!=SCENE_NONE && g->handoff!=SCENE_AMBUSH) return "";
     if (g->route.active) {
         return v->controller_connected ? "Hold [LS] or [TRIANGLE]  take over    [START]  ship menu" :
@@ -774,7 +848,11 @@ static const char *flight_hints(const View *v,const Game *g,Waypoint waypoint,bo
                 return g->vector_assist ? "Closing to firing range    [LS] or [TRIANGLE]  take over" :
                        "Close to firing range    TAP [SELECT]  Auto Approach";
         }
-    if (g->route.interrupted && g->route.plotted) return "[START]  Sector View to resume Auto Travel";
+    if (auto_travel_resume_available(g)) {
+        if (waypoint_action_ready(g)) return "[CROSS]  request docking    HOLD [SELECT]  Resume Auto Travel";
+        if (g->vector_selection!=VECTOR_NONE) return "TAP [SELECT]  Auto Approach    HOLD [SELECT]  Resume Auto Travel";
+        return "HOLD [SELECT]  Resume Auto Travel";
+    }
     if (pier_cruise_lesson(g))
         return g->vector_selection==VECTOR_WAYPOINT ? "HOLD [SELECT]  engage cruise" : "[CROSS]  select the range relay";
     if (waypoint_action_ready(g))
@@ -952,10 +1030,13 @@ static void draw_lane_lines(const View *v,const Game *g,Camera camera) {
 }
 
 static void show_courier_jump(const View *v,const Game *g,Camera camera) {
-    if (!(mission_objects(g)&MISSION_JUMP_COURIER)) return;
     Point gate=project(camera,jump_gate_position);
-    if (gate.depth>0 && gate.x>90 && gate.x<815 && gate.y>120 && gate.y<360)
-        text_at(v,gate.x-41,(int)fmaxf(104,gate.y-projected_span(515,gate.depth)),"JUMP GATE",9,ice);
+    bool lesson=(mission_objects(g)&MISSION_JUMP_COURIER)!=0;
+    Vec offset=sub(jump_gate_position,g->position);
+    if (lesson || (marker_on_screen(gate) && length(offset)<18000))
+        indicate(v,camera,g->position,jump_gate_position,gate,MARK_JUMP,
+                 lesson || dot(aim_direction(g),unit(offset))>.99f ? "JUMP GATE" : NULL,23,false);
+    if (!lesson) return;
     Vec courier;
     if (gate_courier_visible(g,&courier)) {
         Point ship=project(camera,courier);
@@ -974,12 +1055,14 @@ static void show_courier_jump(const View *v,const Game *g,Camera camera) {
     }
 }
 
-static void draw_flight_objective(const View *v,const char *sector,const char *status) {
+static void draw_flight_objective(const View *v,const char *sector,const char *status,const char *route) {
     enum { WIDTH=286, LINE=26 };
     size_t count=strlen(status);
+    int height=count<=LINE ? 53 : 73;
+    blit(v,"mission",18,16,WIDTH,height+(route ? 20 : 0));
+    text_field(v,30,22,WIDTH-24,sector,8,amber);
+    if (route) text_field(v,30,height+8,WIDTH-24,route,8,route_highlight);
     if (count<=LINE) {
-        blit(v,"mission",18,16,WIDTH,53);
-        text_field(v,30,22,WIDTH-24,sector,8,amber);
         text_field(v,30,41,WIDTH-24,status,10,paper);
         return;
     }
@@ -988,8 +1071,6 @@ static void draw_flight_objective(const View *v,const char *sector,const char *s
     if (split==0) split=LINE;
     const char *rest=status+split;
     while (*rest==' ') rest++;
-    blit(v,"mission",18,16,WIDTH,73);
-    text_field(v,30,22,WIDTH-24,sector,8,amber);
     text_run(v,30,40,status,split,10,paper);
     text_field(v,30,60,WIDTH-24,rest,10,paper);
 }
@@ -1007,9 +1088,9 @@ static void flight_location(const Game *g,char *label,size_t size) {
 typedef struct {
     const char *name,*kind;
     Vec position;
-    bool next;
     int enemy;
     const char *via;
+    Marker marker;
 } FlightHudTarget;
 
 static const char *flight_enemy_name(const Game *g,int id) {
@@ -1022,56 +1103,52 @@ static const char *flight_enemy_name(const Game *g,int id) {
     return g->stage==DEFEND && id==1 ? "Plover attacker" : "Raider";
 }
 
-static FlightHudTarget flight_hud_target(const Game *g,Waypoint nav,int next_gate) {
-    if (g->gate_transit.active) {
-        unsigned gate=g->gate_transit.entrance;
-        const char *exit=cruise_gate_destination(gate);
-        const char *destination=g->route.plotted ? system_site(g,g->route.destination).name : exit;
-        return (FlightHudTarget){destination,"Cruise Gate exit",cruise_gate_exit_position(gate),
-                                 true,-1,strcmp(destination,exit) ? exit : NULL};
-    }
-    if (!g->route.active && g->vector_selection==VECTOR_TRAFFIC &&
+static const char *dock_target_status(const Game *g,const VectorContact *contact) {
+    if (waypoint_action_ready(g)) return "Docking available";
+    if (g->stage==FREE_FLIGHT && flight_threats_remain(g)) return "Hostiles nearby";
+    if (!strcmp(contact->label,"DOCK APPROACH")) return "Front approach";
+    Waypoint dock=dock_waypoint(g);
+    if (dock.speed_limit>0 && g->speed>=dock.speed_limit && length(sub(dock.position,g->position))<dock.radius)
+        return "Slow to dock";
+    return "Station";
+}
+
+static FlightHudTarget flight_hud_target(const Game *g) {
+    if (docking_pending(g))
+        return (FlightHudTarget){.name=system_site(g,g->port_scene_site).name,
+                                 .position=dock_waypoint(g).position,.enemy=-1,.marker=MARK_DOCK};
+    // Auto Travel steers with synthetic vector selections, not player locks.
+    if (g->gate_transit.active || g->route.active) return (FlightHudTarget){.enemy=-1};
+    if (g->vector_selection==VECTOR_TRAFFIC &&
         traffic_nearby(g,g->selected_traffic,TRAFFIC_CONTACT_RANGE)) {
         unsigned id=g->selected_traffic;
         const TrafficShip *ship=&g->traffic[id];
-        return (FlightHudTarget){traffic_callsign(id),traffic_role(id),ship->position,false,-1,
-                                 system_sites[ship->destination].name};
+        return (FlightHudTarget){traffic_callsign(id),traffic_role(id),ship->position,-1,
+                                 system_sites[ship->destination].name,MARK_FRIENDLY};
     }
     VectorContact contact;
-    if (!g->route.active && vector_contact(g,&contact)) {
+    if (vector_contact(g,&contact)) {
         switch (g->vector_selection) {
             case VECTOR_GATE:
-                return (FlightHudTarget){contact.label,"Cruise Gate",cruise_gate_position(g->selected_gate),false,-1,NULL};
+                return (FlightHudTarget){contact.label,"Cruise Gate",cruise_gate_position(g->selected_gate),-1,NULL,MARK_CRUISE};
             case VECTOR_STATION:
                 return (FlightHudTarget){g->stage==RETURN ? system_sites[MAP_BREAKWATER].name :
                                          system_site(g,g->dock_target).name,
-                                         waypoint_action_ready(g) ? "Docking available" :
-                                         !strcmp(contact.label,"DOCK APPROACH") ? "Front approach" : "Station",
-                                         contact.point,false,-1,NULL};
+                                         dock_target_status(g,&contact),
+                                         contact.point,-1,NULL,MARK_DOCK};
             case VECTOR_HOSTILE:
                 return (FlightHudTarget){flight_enemy_name(g,g->target),
                                          g->stage==FREE_FLIGHT && g->target==BOUNTY_TARGET ? "Bounty target" : "Hostile",
                                          g->enemies[g->target].position,
-                                         false,g->target,NULL};
+                                         g->target,NULL,MARK_HOSTILE};
             case VECTOR_FRIENDLY:
-                return (FlightHudTarget){"Plover","Freighter",g->barge,false,-1,NULL};
+                return (FlightHudTarget){"Plover","Freighter",g->barge,-1,NULL,MARK_FRIENDLY};
             case VECTOR_WAYPOINT:
-                return (FlightHudTarget){contact.label,g->stage==TUG ? "Cruise Gate" : NULL,
-                                         chapter_waypoint(g).position,false,-1,NULL};
+                return (FlightHudTarget){contact.label,g->stage==TUG ? "Cruise Gate" : "Waypoint",
+                                         chapter_waypoint(g).position,-1,NULL,
+                                         waypoint_marker(g,chapter_waypoint(g))};
             default: break;
         }
-    }
-    if (g->route.plotted) {
-        SystemSite destination=system_site(g,g->route.destination);
-        if (next_gate>=0) {
-            unsigned gate=(unsigned)next_gate;
-            const char *exit=cruise_gate_destination(gate);
-            return (FlightHudTarget){destination.name,"Cruise Gate",cruise_gate_position(gate),
-                                     true,-1,strcmp(destination.name,exit) ? exit : NULL};
-        }
-        bool dock=!strcmp(nav.label,"DOCK");
-        const char *via=!dock && strcmp(nav.label,destination.name) ? nav.label : NULL;
-        return (FlightHudTarget){destination.name,dock ? "Station" : NULL,nav.position,true,-1,via};
     }
     return (FlightHudTarget){.enemy=-1};
 }
@@ -1080,18 +1157,21 @@ static bool hud_marks_target(FlightHudTarget target,Vec position) {
     return target.name && length(sub(target.position,position))<1;
 }
 
-static void draw_flight_target(const View *v,const Game *g,FlightHudTarget target,bool route_owns_glyph) {
+enum { TARGET_CARD_X=322, TARGET_CARD_GLYPH_X=TARGET_CARD_X+20, TARGET_CARD_GLYPH_Y=50 };
+
+static void draw_flight_target(const View *v,const Game *g,FlightHudTarget target) {
     if (!target.name) return;
-    enum { X=322, WIDTH=316 };
+    enum { X=TARGET_CARD_X, WIDTH=316 };
     bool hostile=target.enemy>=0;
     bool kite=hostile && g->kite_lock>0 && g->kite_lock_target==target.enemy;
     blit(v,"mission",X,16,WIDTH,kite ? 93 : hostile || target.via ? 75 : 53);
     char header[40],range_text[16];
-    snprintf(header,sizeof(header),"%s%s%s",target.next ? "NEXT" : "TARGET",
-             target.kind ? " / " : "",target.kind ? target.kind : "");
-    text_field(v,X+12,21,WIDTH-24,header,8,target.next ? route_highlight : hostile ? red : ice);
-    if (target.next || route_owns_glyph) draw_route_glyph(v,X+20,50,16);
-    else blit(v,hostile ? "contact" : "mark",X+11,41,18,18);
+    if (docking_pending(g))
+        snprintf(header,sizeof(header),"%s",docking_waiting_for_clearance(g) ? "WAITING FOR CLEARANCE" : "DOCKING");
+    else snprintf(header,sizeof(header),"TARGET%s%s",
+                  target.kind ? " / " : "",target.kind ? target.kind : "");
+    text_field(v,X+12,21,WIDTH-24,header,8,marker_color(target.marker));
+    draw_marker(v,TARGET_CARD_GLYPH_X,TARGET_CARD_GLYPH_Y,16,target.marker,false);
     float range=length(sub(target.position,g->position));
     if (range>=1000) snprintf(range_text,sizeof(range_text),"%.1f km",range/1000);
     else snprintf(range_text,sizeof(range_text),"%d m",(int)range);
@@ -1113,21 +1193,24 @@ static void draw_flight_target(const View *v,const Game *g,FlightHudTarget targe
     text_field(v,X+36,41,target.via ? WIDTH-48 : range_x-X-44,target.name,11,paper);
     if (target.via) {
         char via[48];
-        snprintf(via,sizeof(via),"%s %s",target.next ? "via" : "To",target.via);
+        snprintf(via,sizeof(via),"To %s",target.via);
         text_field(v,X+36,63,range_x-X-44,via,8,route_highlight);
     }
     text_at(v,range_x,target.via ? 63 : 43,range_text,9,paper);
 }
+
+static void flight_progress_ring(const View *v,SDL_Point center,int radius,float progress,SDL_Color fill);
 
 static void tug_flight(const View *v,const Game *g,Camera camera,Waypoint tow) {
     float distance=length(sub(tow.position,g->position));
     float relative=tug_relative_speed(g);
     bool gate_selected=g->tug_lesson==TUG_GATE_ENTRY && g->vector_selection==VECTOR_WAYPOINT;
     if (g->gate_transit.active) draw_lane_lines(v,g,camera);
-    FlightHudTarget target=flight_hud_target(g,tow,-1);
+    FlightHudTarget target=flight_hud_target(g);
+    Marker marker=waypoint_marker(g,tow);
     if (tow.label)
-        indicate(v,camera,g->position,tow.position,project(camera,tow.position),"mark",
-                 hud_marks_target(target,tow.position) ? NULL : tow.label,33);
+        indicate(v,camera,g->position,tow.position,project(camera,tow.position),marker,
+                 hud_marks_target(target,tow.position) ? NULL : tow.label,marker==MARK_CRUISE ? 25 : 29,gate_selected);
     if (g->tug_lesson==TUG_GATE_ENTRY) draw_target_trails(v,g,camera,NULL);
     draw_local_map(v,g,tow);
     static const char *objectives[TUG_LESSON_COUNT]={
@@ -1141,8 +1224,19 @@ static void tug_flight(const View *v,const Game *g,Camera camera,Waypoint tow) {
     };
     char location[64];
     flight_location(g,location,sizeof(location));
-    draw_flight_objective(v,location,objectives[g->tug_lesson]);
-    draw_flight_target(v,g,target,false);
+    const char *objective=objectives[g->tug_lesson];
+    if (g->tow_contract) {
+        switch (g->tug_lesson) {
+            case TUG_BRAKE: objective="Match the trailer"; break;
+            case TUG_LATCH: objective="Latch onto the trailer"; break;
+            case TUG_DOCK_APPROACH: objective=chapter_freight_tow(g) ? "Deliver the Breakwater freight" : "Deliver the trailer"; break;
+            case TUG_DOCK_CLEAR: objective="Clear the transfer zone"; break;
+            case TUG_HANDOFF: objective="Tow complete"; break;
+            default: break;
+        }
+    }
+    draw_flight_objective(v,location,objective,NULL);
+    draw_flight_target(v,g,target);
     if (g->tug_lesson==TUG_SECURED) return;
     blit(v,"status",651,421,288,84);
     char speed[40];
@@ -1161,7 +1255,7 @@ static void tug_flight(const View *v,const Game *g,Camera camera,Waypoint tow) {
     if (g->tug_lesson==TUG_BRAKE)
         hint=distance>=tow.radius ? "Follow the marker to the tow point, then brake" :
              "[TRIANGLE]  hold to brake below 16 m/s";
-    if (g->tug_lesson==TUG_LATCH) hint="[CROSS]  latch onto barge";
+    if (g->tug_lesson==TUG_LATCH) hint=g->tow_contract ? "[CROSS]  latch onto trailer" : "[CROSS]  latch onto barge";
     if (g->tug_lesson>=TUG_THROTTLE && g->tug_lesson<=TUG_LATCH &&
         (g->tug_lesson!=TUG_BRAKE || distance<tow.radius))
         text_at(v,670,478,"WAITING FOR INPUT",9,amber);
@@ -1169,6 +1263,7 @@ static void tug_flight(const View *v,const Game *g,Camera camera,Waypoint tow) {
     if (g->tug_lesson==TUG_SERVICE_LANE) hint="Steer through the service marker";
     if (g->tug_lesson==TUG_GATE_ENTRY)
         hint=g->vector_assist ? "AUTO APPROACH   [LS] or [TRIANGLE]  take over" :
+            gate_selected && chapter_freight_tow(g) ? "Hold [SELECT]  approach with cruise" :
             gate_selected ? "Tap [SELECT]  Auto Approach and activate gate" :
             "Fly through the cyan ring, or press [CROSS] to select the gate";
     if (g->tug_lesson==TUG_IN_LANE) hint=g->gate_transit.braking ? "The gate is easing the tow out of the lane" :
@@ -1176,15 +1271,16 @@ static void tug_flight(const View *v,const Game *g,Camera camera,Waypoint tow) {
         "The gate is bringing the tow up to speed" : "The gate lane is carrying the tow";
     if (g->tug_lesson==TUG_DOCK_APPROACH)
         hint=distance>=tow.radius ? "Follow the handoff marker, then brake" : relative>tow.speed_limit ?
-            "[TRIANGLE]  brake below 12 m/s" : "[CROSS]  hand the barge over";
+            "[TRIANGLE]  brake below 12 m/s" : g->tow_contract ? "[CROSS]  release trailer" : "[CROSS]  hand the barge over";
     if (g->tug_lesson==TUG_DOCK_CLEAR) hint="[UP]  move off toward the clear marker";
     if (g->tug_lesson==TUG_HANDOFF) hint="";
+    if (g->cruise_charge>0)
+        flight_progress_ring(v,(SDL_Point){WIDTH/2,HEIGHT/2},48,1-g->cruise_charge/CRUISE_SPOOL_SECONDS,ice);
     text_at(v,35,498,hint,9,ice);
 }
 
-static void cruise_spool_ring(const View *v, float seconds_left) {
-    enum { SEGMENTS=96, RADIUS=48 };
-    float progress=clamp(1.0f-seconds_left/CRUISE_SPOOL_SECONDS,0,1);
+static void flight_progress_ring(const View *v,SDL_Point center,int radius,float progress,SDL_Color fill) {
+    enum { SEGMENTS=96 };
     int filled=(int)(progress*SEGMENTS);
     SDL_FPoint unit_circle[SEGMENTS+1];
     for (int i=0;i<SEGMENTS;i++) {
@@ -1195,14 +1291,14 @@ static void cruise_spool_ring(const View *v, float seconds_left) {
     for (int offset=-2;offset<=2;offset++) {
         SDL_FPoint ring[SEGMENTS+1];
         for (int i=0;i<=SEGMENTS;i++)
-            ring[i]=(SDL_FPoint){WIDTH/2+(RADIUS+offset)*unit_circle[i].x,
-                                 HEIGHT/2+(RADIUS+offset)*unit_circle[i].y};
+            ring[i]=(SDL_FPoint){center.x+(radius+offset)*unit_circle[i].x,
+                                 center.y+(radius+offset)*unit_circle[i].y};
         bool edge=offset==-2 || offset==2;
         SDL_Color track=edge ? (SDL_Color){13,27,40,255} : (SDL_Color){69,94,111,255};
         SDL_SetRenderDrawColor(v->renderer,track.r,track.g,track.b,track.a);
         SDL_RenderDrawLinesF(v->renderer,ring,SEGMENTS+1);
         if (!edge && filled>0) {
-            SDL_SetRenderDrawColor(v->renderer,amber.r,amber.g,amber.b,amber.a);
+            SDL_SetRenderDrawColor(v->renderer,fill.r,fill.g,fill.b,fill.a);
             SDL_RenderDrawLinesF(v->renderer,ring,filled+1);
         }
     }
@@ -1231,11 +1327,14 @@ static void flight(const View *v, const Game *g) {
         nav=(Waypoint){site.position,site.name,0,0};
     }
     if (g->stage==RANGE_PASSED && !g->plover_scene_seen) nav.position=g->barge;
-    FlightHudTarget hud_target=flight_hud_target(g,nav,next_gate);
+    FlightHudTarget hud_target=flight_hud_target(g);
+    bool docking=docking_pending(g);
+    bool dock_navigation=nav.label && (!strncmp(nav.label,"DOCK",4) || waypoint_marker(g,nav)==MARK_DOCK ||
+        (tracking && !g->route.plotted && system_site(g,tracked.site).kind==SITE_DOCK));
     Point dock_marker={0};
     const char *dock_label=NULL;
     float dock_range=0;
-    if (nav.label && !strcmp(nav.label,"DOCK")) {
+    if (dock_navigation) {
         dock_marker=project(c,nav.position);
         dock_label=hud_marks_target(hud_target,nav.position) ? NULL : nav.label;
         dock_range=length(sub(nav.position,g->position));
@@ -1246,7 +1345,7 @@ static void flight(const View *v, const Game *g) {
         draw_lane_lines(v,g,c);
         unsigned gate=g->gate_transit.entrance;
         Vec exit=cruise_gate_exit_position(gate);
-        indicate(v,c,g->position,exit,project(c,exit),"route",NULL,ROUTE_GLYPH_SIZE);
+        indicate(v,c,g->position,exit,project(c,exit),MARK_ROUTE,"EXIT",ROUTE_GLYPH_SIZE,false);
     } else {
         show_courier_jump(v,g,c);
         if (g->stage!=TRACK && g->stage!=DEFEND)
@@ -1257,9 +1356,10 @@ static void flight(const View *v, const Game *g) {
                 if (selected || cruise_gate_contact_visible(g,gate)) {
                     char destination[48];
                     snprintf(destination,sizeof(destination),"To %s",cruise_gate_destination(gate));
+                    bool aimed=dot(aim_direction(g),unit(sub(position,g->position)))>.997f;
                     indicate_gate(v,c,g->position,position,
-                                  hud_marks_target(hud_target,position) ? NULL : destination,
-                                  dock_marker,dock_label,dock_range);
+                                  (selected || aimed) && !hud_marks_target(hud_target,position) ? destination : NULL,
+                                  dock_marker,dock_label,dock_range,selected);
                 }
             }
     }
@@ -1278,13 +1378,21 @@ static void flight(const View *v, const Game *g) {
                      !g->cruising && g->cruise_charge<=0 && !g->weapon_release_pending;
     if (mining_job && !g->route.active) {
         Vec rock=mining_center(g->mining.rock);
-        indicate(v,c,g->position,rock,project(c,rock),"mark",quarry_rocks[g->mining.rock].name,24);
+        indicate(v,c,g->position,rock,project(c,rock),MARK_OBJECTIVE,quarry_rocks[g->mining.rock].name,24,false);
     }
     bool free_mining=quarry && !tracking && !g->route.plotted && g->vector_selection==VECTOR_NONE &&
                      g->mining.status!=CONTRACT_ACTIVE && g->mining.status!=CONTRACT_REPORT &&
                      g->contract_status!=CONTRACT_ACTIVE;
     const Vec *route_marker=NULL;
-    if (nav.label && !g->gate_transit.active && !free_mining &&
+    bool bay_on_screen=false;
+    if (docking) {
+        Vec bay=dock_waypoint(g).position;
+        Point marker=project(c,bay);
+        indicate(v,c,g->position,bay,marker,MARK_DOCK,NULL,29,true);
+        bay_on_screen=marker_on_screen(marker);
+        if (bay_on_screen && !docking_waiting_for_clearance(g))
+            flight_progress_ring(v,(SDL_Point){marker.x,marker.y},25,docking_progress(g),marker_color(MARK_DOCK));
+    } else if (nav.label && !g->gate_transit.active && !free_mining &&
         (g->handoff==SCENE_NONE || g->handoff==SCENE_AMBUSH) && g->stage!=TRACK &&
         !(g->stage==FREE_FLIGHT && g->bounty_started && g->contract_status==CONTRACT_ACTIVE) &&
         ((g->stage!=DEFEND && g->stage!=RANGE_PASSED) || g->target<0)) {
@@ -1293,15 +1401,19 @@ static void flight(const View *v, const Game *g) {
             const char *next=next_gate>=0 ? cruise_gate_destination((unsigned)next_gate) :
                              !strcmp(nav.label,"DOCK") ? system_site(g,g->route.destination).name : nav.label;
             snprintf(label,sizeof(label),"NEXT: %s",next);
-            indicate(v,c,g->position,nav.position,project(c,nav.position),"route",
-                     hud_marks_target(hud_target,nav.position) ? NULL : label,ROUTE_GLYPH_SIZE);
+            indicate(v,c,g->position,nav.position,project(c,nav.position),MARK_ROUTE,
+                     hud_marks_target(hud_target,nav.position) ? NULL : label,ROUTE_GLYPH_SIZE,false);
             route_marker=&nav.position;
         } else indicate(v,c,g->position,nav.position,project(c,nav.position),
-                 "mark",hud_marks_target(hud_target,nav.position) ? NULL : nav.label,33);
+                 dock_navigation ? MARK_DOCK : MARK_OBJECTIVE,
+                 hud_marks_target(hud_target,nav.position) ? NULL : nav.label,29,
+                 g->vector_selection==(dock_navigation ? VECTOR_STATION : VECTOR_WAYPOINT));
     }
+    if (!docking && hud_target.marker==MARK_DOCK && (!nav.label || length(sub(hud_target.position,nav.position))>=1))
+        indicate(v,c,g->position,hud_target.position,project(c,hud_target.position),MARK_DOCK,NULL,29,true);
     if (g->vector_selection==VECTOR_FRIENDLY && (g->stage!=DEFEND || g->target>=0))
-        indicate(v,c,g->position,g->barge,project(c,g->barge),"lock",
-                 hud_marks_target(hud_target,g->barge) ? NULL : "Plover",48);
+        indicate(v,c,g->position,g->barge,project(c,g->barge),MARK_FRIENDLY,
+                 hud_marks_target(hud_target,g->barge) ? NULL : "Plover",48,true);
     for (int i=0;i<ENEMY_COUNT;i++) if (g->enemies[i].alive) {
         Vec position=g->enemies[i].position;
         float range=length(sub(g->position,position));
@@ -1313,21 +1425,26 @@ static void flight(const View *v, const Game *g) {
         bool show_label=selected || (range<=6500 && (g->stage==FREE_FLIGHT ? i==BOUNTY_TARGET :
             (g->stage==RANGE_PASSED || (g->target<0 && (i==0 || i==1 || !g->enemies[1].alive)))));
         if (show_label)
-            indicate(v,c,g->position,position,p,selected ? "hostile_lock" : "contact",
-                     hud_target.enemy==i ? NULL : flight_enemy_name(g,i),size);
-        else if (p.depth>0 && p.x>=82 && p.x<=878 && p.y>=120 && p.y<=385)
-            blit(v,"contact",p.x-size/2,p.y-size/2,size,size);
+            indicate(v,c,g->position,position,p,MARK_HOSTILE,
+                     hud_target.enemy==i ? NULL : flight_enemy_name(g,i),size,selected);
+        else if (marker_on_screen(p))
+            draw_marker(v,p.x,p.y,size,MARK_HOSTILE,false);
     }
 
     draw_target_trails(v,g,c,route_marker);
 
     char info[96];
-    const char *status=handoff_status(g);
+    const char *status=docking ? (g->stage==RETURN ? "File the recorder report" : NULL) : handoff_status(g);
+    if (docking && g->stage==FREE_FLIGHT) {
+        if (g->port_scene_site==MAP_MINING_STATION) {
+            if (g->mining.status==CONTRACT_REPORT) status="Report the mining job";
+            else if (g->chapter_jobs==CHAPTER_MINING && g->mining.status==CONTRACT_NONE)
+                status="Accept a mining contract";
+        } else if (g->port_scene_site==MAP_BREAKWATER && g->contract_status==CONTRACT_REPORT)
+            status="Report the bounty";
+    }
     if (!status && g->stage==RANGE_PASSED && g->plover_scene_seen)
         status="Close in and protect the Plover";
-    if (!status && g->stage==RETURN && waypoint_action_ready(g)) status="Docking available";
-    if (!status && g->stage==RETURN && g->route_leg>0 && g->vector_selection==VECTOR_NONE)
-        status="Select the dock, then tap [SELECT]";
     char objective_line[96];
     if (g->stage==FREE_FLIGHT) {
         MapSite chapter_destination;
@@ -1347,14 +1464,33 @@ static void flight(const View *v, const Game *g) {
             snprintf(objective_line,sizeof(objective_line),"%s %s",
                      g->bounty_started ? "Defeat" : "Find",contract_offer(g->contract_id).target);
             status=objective_line;
-        } else if (!status) status=waypoint_action_ready(g) ? "Docking available" : "Free flight";
+        } else if (!status) status="Free flight";
     }
     char location[64];
     flight_location(g,location,sizeof(location));
+    if (docking && sector_local_area(g->position)==g->port_scene_site)
+        snprintf(location,sizeof(location),"Breakwater Sector");
+    char route_line[64];
+    const char *route=NULL;
+    if (g->route.plotted && !docking && (nav.label || g->gate_transit.active)) {
+        const char *destination=system_site(g,g->route.destination).name;
+        int gate=g->gate_transit.active ? (int)g->gate_transit.entrance : next_gate;
+        const char *via=gate>=0 ? cruise_gate_destination((unsigned)gate) : NULL;
+        if (via && strcmp(destination,via)) {
+            snprintf(route_line,sizeof(route_line),"%s via %s",destination,via);
+            route=route_line;
+        } else if (!via && (!route_marker || (strcmp(nav.label,"DOCK") && strcmp(nav.label,destination)))) {
+            snprintf(route_line,sizeof(route_line),"Route to %s",destination);
+            route=route_line;
+        }
+    }
     draw_flight_objective(v,location,
                           status ? status : g->stage==BEACON && g->route_leg==0 ?
-                          "Clear the pier buoy" : objective(g->stage));
-    draw_flight_target(v,g,hud_target,route_marker && hud_marks_target(hud_target,*route_marker));
+                          "Clear the pier buoy" : objective(g->stage),route);
+    draw_flight_target(v,g,hud_target);
+    if (docking && !bay_on_screen && !docking_waiting_for_clearance(g))
+        flight_progress_ring(v,(SDL_Point){TARGET_CARD_GLYPH_X,TARGET_CARD_GLYPH_Y},12,
+                             docking_progress(g),marker_color(MARK_DOCK));
     if (g->gate_transit.active) {
         text_at(v,686,21,g->gate_transit.braking ? "CRUISE GATE / SLOWING" :
                 g->gate_transit.elapsed<CRUISE_GATE_ACCEL_SECONDS ? "CRUISE GATE / ACCELERATING" :
@@ -1372,7 +1508,9 @@ static void flight(const View *v, const Game *g) {
         text_at(v,743,21,g->aim_only ? "AIM ONLY" : "SIGHT STEERING",10,ice);
     }
     if (g->cruise_charge>0) {
-        if (g->screen==FLIGHT) cruise_spool_ring(v,g->cruise_charge);
+        if (g->screen==FLIGHT && !docking)
+            flight_progress_ring(v,(SDL_Point){WIDTH/2,HEIGHT/2},48,
+                                 clamp(1-g->cruise_charge/CRUISE_SPOOL_SECONDS,0,1),amber);
         snprintf(info,sizeof(info),"CRUISE CHARGING %.1fs",g->cruise_charge);
         text_at(v,743,46,info,10,amber);
     } else if (g->cruising) {
@@ -1417,20 +1555,20 @@ static void flight(const View *v, const Game *g) {
         dialogue_panel(v,"radio",(SDL_Rect){18,412,595,71},g->notice_speaker,g->notice,52,9);
     } else if (cue) dialogue_panel(v,"radio",(SDL_Rect){18,412,595,71},cue->speaker,cue->line,52,9);
     flight_info(v,g);
-    if (g->weapon_panel) {
+    if (g->weapon_panel && !docking) {
         text_at(v,35,498,GUN_COUNT>WEAPON_MOUNTS_PER_PAGE ?
                 "[UP/DOWN]  Mount    [LEFT/RIGHT]  Page    [CROSS]  Arm/safe    [CIRCLE]  Close" :
                 "[UP/DOWN]  Mount    [CROSS]  Arm/safe    [CIRCLE]  Close",9,ice);
         text_at(v,35,523,"[SQUARE]  Repair    [L]+[SQUARE]  Shield battery",7,muted);
         return;
     }
-    text_at(v,35,498,mining_hint && !g->route.active && !fire_at_lead ?
+    text_at(v,35,498,!docking && mining_hint && !g->route.active && !fire_at_lead && !auto_travel_resume_available(g) ?
             "[R]  mine vein    [LS]  move around the asteroid" :
             flight_hints(v,g,nav,fire_at_lead,aim.has_lead),9,ice);
     const char *utility="[LEFT] Local Map";
     if (!g->gate_transit.active && !pier_cruise_lesson(g)) {
         if (g->weapon_release_pending) utility="[LEFT] Local Map    Release [R] to fire";
-        else if (!g->route.active && g->vector_selection!=VECTOR_NONE)
+        else if (!docking && !g->route.active && g->vector_selection!=VECTOR_NONE)
             utility="[LEFT] Local Map    [CIRCLE] Clear target    [L]+[CIRCLE] Weapons";
         else utility="[LEFT] Local Map    [L]+[CIRCLE] Weapons";
     }
@@ -1611,7 +1749,8 @@ static void flight_operations(const View *v,const Game *g) {
     ShopQuote quote=shop_quote(g);
     char departure[48];
     snprintf(departure,sizeof(departure),"Launch %s",mining_hulls[g->mining.ship].name);
-    text_at(v,40,130,g->stage==FREE_FLIGHT ? departure : g->stage==POWERUP ? "Cutter startup" :
+    text_at(v,40,130,g->chapter_jobs==CHAPTER_TOWING && g->docked_at==MAP_MINING_STATION ? "Breakwater freight" :
+            g->stage==FREE_FLIGHT ? departure : g->stage==POWERUP ? "Cutter startup" :
             g->stage==LAUNCH ? "Departure briefing" : g->stage==COLLECT ? "Collect the repair cell" : "Recorder report",14,paper);
     if (g->stage==FREE_FLIGHT) {
         MissionEntry mission;
@@ -1645,6 +1784,8 @@ static void flight_operations(const View *v,const Game *g) {
         chapter_service=STATION_VISIT_CONTRACTS;
     else if (g->chapter_jobs==CHAPTER_REFINING && g->docked_at==MAP_MINING_STATION)
         chapter_service=STATION_VISIT_REFINERY;
+    else if (g->chapter_jobs==CHAPTER_TOWING && g->docked_at==MAP_MINING_STATION)
+        chapter_service=STATION_VISIT_CONTRACTS;
     const char *block=g->stage==FREE_FLIGHT ? NULL : g->stage==COLLECT ?
                       "Collect the assigned repair cell first." : shop_blocker(g,quote);
     if (g->handoff==SCENE_REPORT) {
@@ -1657,10 +1798,12 @@ static void flight_operations(const View *v,const Game *g) {
         char action[52];
         snprintf(action,sizeof(action),dock_mode(v) ? "%s" : "[CROSS]  %s",g->stage==FREE_FLIGHT ?
                  (chapter_check_ride_ready(g) ? "Board Cutter and Launch" :
+                  g->chapter_jobs==CHAPTER_TOWING && chapter_service==STATION_VISIT_CONTRACTS ? "Review Breakwater Freight" :
                   chapter_service==STATION_VISIT_CONTRACTS ? "Open Contracts" :
                   chapter_service==STATION_VISIT_REFINERY ? "Open Refinery" : "Launch") : g->stage==COLLECT ? "Start Cutter" : transaction_label(quote.action));
         text_at(v,51,373,action,11,block ? muted : ice);
         if (block) text_at(v,40,431,block,8,amber);
+        else if (g->info_time>0 && g->info) text_field(v,40,431,482,g->info,8,amber);
         if (!dock_mode(v)) text_at(v,27,503,"[CIRCLE]  station directory    [START]  ship menu",9,ice);
     }
     text_at(v,581,92,system_site(g,g->docked_at).name,10,ice);
@@ -1907,27 +2050,84 @@ static void map_ring(const View *v,SDL_Point center,int radius,SDL_Color color) 
     SDL_RenderDrawLines(v->renderer,ring,25);
 }
 
-static void map_lanes(const View *v,const Game *g,SystemProjection map) {
+static void map_lanes(const View *v,const Game *g,SystemProjection map,bool show_route) {
     const SDL_Color lane_color={47,94,117,255};
+    Vec route[TRAVEL_ROUTE_POINTS];
+    unsigned route_count=show_route ? travel_route_points(g,route) : 0;
+    SDL_Point next=route_count>1 ? map_point(map,route[1]) : (SDL_Point){0};
+    SDL_Point destination=route_count>1 ? map_point(map,route[route_count-1]) : (SDL_Point){0};
     for (unsigned lane=0;lane<(unsigned)(g->stage==FREE_FLIGHT ? CRUISE_LANE_COUNT : BELLWETHER_LANE);lane++) {
         SDL_Point a=map_point(map,cruise_lanes[lane].ends[0]);
         SDL_Point b=map_point(map,cruise_lanes[lane].ends[1]);
         map_line(v,a,b,lane_color);
-        map_ring(v,a,3,lane_color);
-        map_ring(v,b,3,lane_color);
+        SDL_Point ends[]={a,b};
+        for (unsigned end=0;end<2;end++) {
+            SDL_Point p=ends[end];
+            bool covered=route_count>1 &&
+                ((abs(p.x-next.x)<12 && abs(p.y-next.y)<12) ||
+                 (abs(p.x-destination.x)<13 && abs(p.y-destination.y)<13));
+            if (!covered) draw_marker(v,p.x,p.y,10,MARK_CRUISE,false);
+        }
     }
 }
 
-static void map_route(const View *v,const Game *g,SystemProjection map) {
+typedef struct {
+    SDL_Point center;
+    int radius;
+    SDL_Rect badge;
+} ShortRoute;
+
+static ShortRoute short_route_badge(const SDL_Point points[],unsigned count,SDL_Rect bounds) {
+    SDL_Point low=points[0],high=points[0];
+    for (unsigned i=1;i<count;i++) {
+        if (points[i].x<low.x) low.x=points[i].x;
+        if (points[i].y<low.y) low.y=points[i].y;
+        if (points[i].x>high.x) high.x=points[i].x;
+        if (points[i].y>high.y) high.y=points[i].y;
+    }
+    float span=hypotf(high.x-low.x,high.y-low.y);
+    // At this projected size the ship, next leg and destination glyphs overlap.
+    if (span>20 || !SDL_PointInRect(&points[count-1],&bounds)) return (ShortRoute){0};
+    SDL_Point center={(low.x+high.x)/2,(low.y+high.y)/2};
+    int radius=13+(int)ceilf(span*.5f);
+    SDL_Rect badge={center.x+radius+7,center.y-22,98,19};
+    if (badge.x+badge.w>bounds.x+bounds.w-3) badge.x=center.x-radius-7-badge.w;
+    badge.x=(int)clamp(badge.x,bounds.x+3,bounds.x+bounds.w-badge.w-3);
+    badge.y=(int)clamp(badge.y,bounds.y+3,bounds.y+bounds.h-badge.h-3);
+    return (ShortRoute){center,radius,badge};
+}
+
+static void draw_short_route(const View *v,ShortRoute route) {
+    if (!route.radius) return;
+    const SDL_Color shadow={7,16,24,255};
+    map_ring(v,route.center,route.radius+1,shadow);
+    map_ring(v,route.center,route.radius-1,shadow);
+    map_ring(v,route.center,route.radius,route_highlight);
+    int side=route.badge.x>route.center.x ? 1 : -1;
+    SDL_Point line_start={route.center.x+side*route.radius,route.center.y};
+    SDL_Point line_end={side>0 ? route.badge.x : route.badge.x+route.badge.w-1,
+                        route.badge.y+route.badge.h/2};
+    map_line(v,line_start,line_end,route_highlight);
+    SDL_SetRenderDrawColor(v->renderer,shadow.r,shadow.g,shadow.b,255);
+    SDL_RenderFillRect(v->renderer,&route.badge);
+    SDL_SetRenderDrawColor(v->renderer,route_highlight.r,route_highlight.g,route_highlight.b,255);
+    SDL_RenderDrawRect(v->renderer,&route.badge);
+    text_at(v,route.badge.x+5,route.badge.y+1,"LOCAL ROUTE",8,route_highlight);
+}
+
+static ShortRoute map_route(const View *v,const Game *g,SystemProjection map,bool local) {
     Vec points[TRAVEL_ROUTE_POINTS];
     unsigned count=travel_route_points(g,points);
-    if (count<2) return;
+    if (count<2) return (ShortRoute){0};
+    SDL_Point projected[TRAVEL_ROUTE_POINTS];
+    for (unsigned i=0;i<count;i++) projected[i]=map_point(map,points[i]);
+    ShortRoute short_route=local ? (ShortRoute){0} : short_route_badge(projected,count,map.bounds);
     const SDL_Color shadow={7,16,24,255};
     for (int border=1;border>=0;border--) {
         int radius=1+border;
         SDL_Color color=border ? shadow : route_highlight;
         for (unsigned i=1;i<count;i++) {
-            SDL_Point a=map_point(map,points[i-1]),b=map_point(map,points[i]);
+            SDL_Point a=projected[i-1],b=projected[i];
             bool mostly_horizontal=abs(b.x-a.x)>=abs(b.y-a.y);
             for (int line=-radius;line<=radius;line++) {
                 int dx=mostly_horizontal ? 0 : line;
@@ -1936,16 +2136,16 @@ static void map_route(const View *v,const Game *g,SystemProjection map) {
             }
             map_node(v,a,radius,color);
         }
-        map_node(v,map_point(map,points[count-1]),radius,color);
+        map_node(v,projected[count-1],radius,color);
     }
+    if (short_route.radius) return short_route;
     for (unsigned i=1;i<count;i++) {
-        SDL_Point p=map_point(map,points[i]);
+        SDL_Point p=projected[i];
         bool destination=i==count-1;
-        int r=destination ? 9 : i==1 ? 7 : 4;
-        SDL_Point diamond[]={{p.x,p.y-r},{p.x+r,p.y},{p.x,p.y+r},{p.x-r,p.y},{p.x,p.y-r}};
-        for (unsigned edge=1;edge<5;edge++) map_line(v,diamond[edge-1],diamond[edge],route_highlight);
-        if (i==1 || destination) map_node(v,p,2,route_highlight);
+        if (i==1 || destination) draw_marker(v,p.x,p.y,destination ? 18 : 14,MARK_ROUTE,false);
+        else map_node(v,p,3,route_highlight);
     }
+    return short_route;
 }
 
 static Vec chart_site_position(const Game *g,MapSite site) {
@@ -1979,6 +2179,13 @@ static const char *site_icon(const Game *g,MapSite site,SiteKind kind) {
                                 "site_salvage","site_mining","site_bounty","mark"};
     if (g->stage==FREE_FLIGHT && shipyard_stocks(site,PROSPECTOR_SHIP)) return "site_shipyard";
     return icons[kind];
+}
+
+static void draw_map_site_icon(const View *v,const Game *g,MapSite site,SiteKind kind,SDL_Rect bounds) {
+    if (kind==SITE_DOCK || kind==SITE_JUMP || kind==SITE_BOUNTY || kind==SITE_PERSONAL) {
+        Marker marker=kind==SITE_DOCK ? MARK_DOCK : kind==SITE_JUMP ? MARK_JUMP : MARK_OBJECTIVE;
+        draw_marker(v,bounds.x+bounds.w/2,bounds.y+bounds.h/2,bounds.w-3,marker,false);
+    } else blit(v,site_icon(g,site,kind),bounds.x,bounds.y,bounds.w,bounds.h);
 }
 
 static void map_site_details(const View *v,const Game *g) {
@@ -2028,8 +2235,8 @@ static void system_map_body(const View *v,const Game *g,bool preview,bool local,
     SDL_Rect chart_clip=plot;
     SDL_RenderSetClipRect(v->renderer,&chart_clip);
     blit(v,"breakwater_map",plot.x,plot.y,plot.w,plot.h);
-    map_lanes(v,g,map);
-    map_route(v,g,map);
+    map_lanes(v,g,map,true);
+    ShortRoute short_route=map_route(v,g,map,local);
     SDL_RenderSetClipRect(v->renderer,clipped ? &old_clip : NULL);
     MissionEntry tracked;
     bool tracking=mission_entry(g,g->tracked,&tracked);
@@ -2049,37 +2256,50 @@ static void system_map_body(const View *v,const Game *g,bool preview,bool local,
             dock_target(v,540,y,285,row_height,DOCK_MAP_SITE,site);
             if (SDL_PointInRect(&p,&chart_clip)) dock_target(v,p.x-7,p.y-7,14,14,DOCK_MAP_SITE,site);
         }
-        const char *icon=site_icon(g,site,entry.kind);
-        blit(v,icon,546,y+1,17,17);
+        draw_map_site_icon(v,g,site,entry.kind,(SDL_Rect){546,y+1,17,17});
+        if (entry.kind==SITE_DOCK && g->stage==FREE_FLIGHT && shipyard_stocks(site,PROSPECTOR_SHIP))
+            blit(v,"site_shipyard",805,y+2,14,14);
         text_at(v,573,y+(g->stage==FREE_FLIGHT ? -1 : 3),entry.name,9,destination ? route_highlight : selected ? ice : paper);
         SDL_RenderSetClipRect(v->renderer,&chart_clip);
-        if (tracking && tracked.site==site) map_ring(v,p,10,amber);
+        if (tracking && tracked.site==site && !destination) draw_marker(v,p.x,p.y,20,MARK_OBJECTIVE,false);
+        if (destination) {
+            SDL_RenderSetClipRect(v->renderer,clipped ? &old_clip : NULL);
+            y+=row_height;
+            continue;
+        }
         if (site==MAP_PERSONAL) {
-            if (!destination) {
-                SDL_Point diamond[]={{p.x,p.y-7},{p.x+7,p.y},{p.x,p.y+7},{p.x-7,p.y},{p.x,p.y-7}};
-                for (unsigned edge=1;edge<5;edge++) map_line(v,diamond[edge-1],diamond[edge],amber);
-            }
+            draw_marker(v,p.x,p.y,14,MARK_OBJECTIVE,false);
         } else if (selected) {
             map_ring(v,p,7,ice);
-            blit(v,icon,occupied[0].x,occupied[0].y,20,20);
+            draw_map_site_icon(v,g,site,entry.kind,occupied[0]);
         } else {
             SDL_Rect marker={p.x+8,p.y-20,18,18};
             bool room=SDL_HasIntersection(&marker,&chart_clip);
             for (unsigned i=0;i<icon_count && room;i++)
                 if (SDL_HasIntersection(&marker,&occupied[i])) room=false;
             if (room) {
-                blit(v,icon,marker.x,marker.y,marker.w,marker.h);
+                draw_map_site_icon(v,g,site,entry.kind,marker);
                 occupied[icon_count++]=marker;
             }
         }
-        map_node(v,p,selected ? 3 : 2,destination ? route_highlight : selected ? ice : paper);
+        map_node(v,p,selected ? 3 : 2,selected ? ice : paper);
         SDL_RenderSetClipRect(v->renderer,clipped ? &old_clip : NULL);
         y+=row_height;
     }
     SDL_RenderSetClipRect(v->renderer,&chart_clip);
-    if (tracking && g->tracked==TRACK_CHAPTER && g->screen==FLIGHT)
-        map_ring(v,map_point(map,chapter_waypoint(g).position),6,amber);
+    if (!system_site_available(g,MAP_JUMP)) {
+        SDL_Point jump=map_point(map,jump_gate_position);
+        if (SDL_PointInRect(&jump,&chart_clip)) {
+            draw_marker(v,jump.x,jump.y,15,MARK_JUMP,false);
+            text_at(v,jump.x+11,jump.y-9,"Jump Gate",7,marker_color(MARK_JUMP));
+        }
+    }
+    if (tracking && g->tracked==TRACK_CHAPTER && g->screen==FLIGHT && !g->route.plotted) {
+        SDL_Point quest=map_point(map,chapter_waypoint(g).position);
+        draw_marker(v,quest.x,quest.y,14,MARK_OBJECTIVE,false);
+    }
     map_ship(v,g,map);
+    draw_short_route(v,short_route);
     if (placing) {
         SDL_Point pin=map_point(map,overlay->pin_position);
         map_ring(v,pin,9,amber);
@@ -2168,20 +2388,71 @@ static void contract_location(const View *v,const Game *g,Vec position,MapSite s
     const bool clipped=SDL_RenderIsClipEnabled(v->renderer);
     SDL_RenderSetClipRect(v->renderer,&plot);
     blit(v,"breakwater_map",plot.x,plot.y,plot.w,plot.h);
-    map_lanes(v,g,map);
-    if (matching) map_route(v,g,map);
+    map_lanes(v,g,map,matching);
+    ShortRoute short_route=matching ? map_route(v,g,map,local) : (ShortRoute){0};
     for (MapSite landmark=MAP_BREAKWATER;landmark<MAP_SITE_COUNT;landmark++)
         if (landmark!=site && system_site_available(g,landmark))
             map_node(v,map_point(map,map_landmark(g,landmark)),2,muted);
     map_ship(v,g,map);
-    map_ring(v,marker,area ? 8 : 5,amber);
-    map_node(v,marker,2,amber);
-    const char *icon=site_icon(g,site,site==MAP_BOUNTY ? SITE_BOUNTY : site==MAP_QUARRY ? SITE_MINING : SITE_DOCK);
-    blit(v,icon,marker.x+8,marker.y-19,18,18);
+    draw_short_route(v,short_route);
+    if (!matching) draw_marker(v,marker.x,marker.y,area ? 16 : 12,MARK_OBJECTIVE,false);
     SDL_RenderSetClipRect(v->renderer,clipped ? &old_clip : NULL);
 }
 
+static void station_tow_contracts(const View *v,const Game *g) {
+    bool chapter=g->chapter_jobs==CHAPTER_TOWING;
+    unsigned listing=tow_listing(g);
+    const TowOffer *offer=&tow_offers[listing];
+    station_header(v,g,chapter ? "CINDER WORKS  /  FREIGHT" : "CINDER WORKS  /  TOW CONTRACTS");
+    system_clock(v,g,34,67);
+    blit(v,"tray",18,109,270,375);
+    blit(v,"details",299,109,322,375);
+    blit(v,"tray",632,109,310,375);
+    text_at(v,32,124,"LISTINGS",9,amber);
+    text_at(v,313,124,"CONTRACT DETAILS",9,amber);
+    text_at(v,649,124,"TRANSFER LOCATION",9,amber);
+    char line[52];
+    for (unsigned i=0;i<(chapter ? 1u : TOW_LISTINGS);i++) {
+        int y=153+57*(int)i;
+        const TowOffer *row=chapter ? offer : &tow_offers[i];
+        bool selected=chapter || i==listing;
+        blit(v,selected ? "focus" : "row",29,y,248,50);
+        if (!chapter) dock_target(v,29,y,248,50,DOCK_TOW_ROW,i);
+        text_field(v,39,y+5,226,row->name,10,selected ? ice : paper);
+        snprintf(line,sizeof(line),"%d cr",row->payout);
+        text_at(v,39,y+28,line,8,amber);
+    }
+    text_field(v,313,158,294,offer->name,13,ice);
+    text_field(v,313,194,294,chapter ? "2 Ferrite Plates for the Cutter" : offer->manifest,8,paper);
+    text_at(v,313,229,chapter ? "Pump housings and dock collars" : "Yard lorry loan included.",8,paper);
+    text_at(v,313,251,chapter ? "The yard lorry is ready." : "Release at the transfer marker.",8,paper);
+    snprintf(line,sizeof(line),"Payout  %d cr",offer->payout);
+    text_at(v,313,283,line,10,amber);
+    dock_button(v,312,382,296,37,chapter ? "Load trailer and launch" : "Accept contract and launch",DOCK_ACCEPT,0);
+    text_field(v,649,153,279,offer->handoff,9,paper);
+    if (g->info_time>0 && g->info) text_field(v,313,443,294,g->info,8,amber);
+    if (chapter) {
+        text_at(v,649,193,"Cinder Works",9,paper);
+        text_at(v,649,225,"Salvage Belt Cruise Gate",9,ice);
+        text_at(v,649,257,"Cargo Docks Cruise Gate",9,ice);
+        text_at(v,649,289,"Breakwater Receiving",9,paper);
+        const RadioCue *cue=radio_cue(&g->radio);
+        if (cue) dialogue_panel(v,"radio",(SDL_Rect){29,316,248,133},cue->speaker,cue->line,27,8);
+        return;
+    }
+    SDL_Rect plot={690,176,194,194};
+    Vec start=docked_position(g),finish=tow_offer_destination(listing);
+    SystemProjection map={plot,scale(add(start,finish),.5f),plot.w/5800.f};
+    blit(v,"breakwater_map",plot.x,plot.y,plot.w,plot.h);
+    SDL_Point dock=map_point(map,start),transfer=map_point(map,finish);
+    draw_marker(v,dock.x,dock.y,14,MARK_DOCK,false);
+    draw_marker(v,transfer.x,transfer.y,14,MARK_OBJECTIVE,false);
+    text_at(v,dock.x+12,dock.y+8,"CINDER",7,paper);
+    text_at(v,transfer.x-24,transfer.y-21,"TRANSFER",7,paper);
+}
+
 static void station_contracts(const View *v,const Game *g) {
+    if (g->tow_board) { station_tow_contracts(v,g); return; }
     bool mining=g->docked_at==MAP_MINING_STATION;
     ContractStatus status=mining ? g->mining.status : g->contract_status;
     bool working=status==CONTRACT_ACTIVE || status==CONTRACT_REPORT,report=status==CONTRACT_REPORT;
@@ -2259,7 +2530,10 @@ static void station_contracts(const View *v,const Game *g) {
         text_at(v,32,279,line,8,muted);
         dock_button(v,29,312,248,34,"Advance to next listings",DOCK_ALTERNATE,0);
     }
-    if (mining && !chapter_jobs_active(g)) dock_button(v,29,400,248,35,"Kiln Depot delivery",DOCK_KILN_PAGE,0);
+    if (mining && !chapter_jobs_active(g)) {
+        dock_button(v,29,350,248,35,"Tow contracts",DOCK_TOW_BOARD,0);
+        dock_button(v,29,400,248,35,"Kiln Depot delivery",DOCK_KILN_PAGE,0);
+    }
     if (g->info_time>0 && g->info) text_field(v,313,443,294,g->info,8,amber);
 
     MapSite site=report ? g->docked_at : mining ? MAP_QUARRY : MAP_BOUNTY;
@@ -2367,6 +2641,12 @@ static void title_row(const View *v,int y,const char *label,bool focused,SDL_Col
 
 static void overlay_save_details(const View *v,SaveInfo slot,int y);
 
+static void preference_label(char *line,size_t size,const TitleMenu *menu,unsigned row,bool invert) {
+    static const char *names[]={"Master","Music","Engine","Effects","Computer voice"};
+    if (!row) snprintf(line,size,"Pitch   %s",invert ? "Inverted" : "Standard");
+    else snprintf(line,size,"%s   %u%%",names[row-1],menu->levels[row-1]);
+}
+
 static void draw_title(const View *v,const Game *g,const TitleMenu *menu) {
     static const char *choices[]={"New Game","Continue","Load Game","Delete Save","Options","Exit"};
     blit(v,"space",0,0,WIDTH,HEIGHT);
@@ -2389,8 +2669,12 @@ static void draw_title(const View *v,const Game *g,const TitleMenu *menu) {
         text_at(v,29,505,"[DPAD]  move    [CROSS]  select",9,ice);
     } else if (menu->page==TITLE_PREFERENCES) {
         text_at(v,43,105,"OPTIONS",12,amber);
-        title_row(v,151,title_pitch(menu) ? "Pitch   Inverted" : "Pitch   Standard",true,ice);
-        text_at(v,44,217,"[CROSS]  toggle pitch direction",9,muted);
+        for (unsigned i=0;i<=LEVELS;i++) {
+            char line[48];
+            preference_label(line,sizeof(line),menu,i,title_pitch(menu));
+            title_row(v,130+43*i,line,menu->preference==i,ice);
+        }
+        text_at(v,44,392,"[CROSS] change   Volume cycles 100% to 0%",8,muted);
         text_at(v,493,105,"VITA FLIGHT CONTROLS",12,amber);
         static const char *const buttons[]={"[LS]","[RS]","[RIGHT]","[UP/DOWN]","[L]/[R]","[TRIANGLE]","[TRIANGLE]+[DOWN]","[SELECT]",
             "[LEFT]","[CROSS]","[CIRCLE]","[L]+[CIRCLE]","[R]+[SQUARE]","[L]+[SQUARE]","[SQUARE]","[START]"};
@@ -2402,10 +2686,10 @@ static void draw_title(const View *v,const Game *g,const TitleMenu *menu) {
             text_at(v,493,y,buttons[i],8,ice);
             text_at(v,583,y,actions[i],8,paper);
         }
-        text_at(v,43,278,"DOCK CONTROLS",10,amber);
-        text_at(v,43,310,"[LS] cursor / [DPAD] snap",8,paper);
-        text_at(v,43,340,"Hold [CROSS] to confirm",8,paper);
-        text_at(v,43,370,"[CIRCLE] back / [START] ship menu",8,paper);
+        text_at(v,43,419,"DOCK CONTROLS",10,amber);
+        text_at(v,43,440,"[LS] cursor / [DPAD] snap",8,paper);
+        text_at(v,43,460,"Hold [CROSS] to confirm",8,paper);
+        text_at(v,43,480,"[CIRCLE] back / [START] ship menu",8,paper);
         text_at(v,29,505,"[CIRCLE]  main menu",9,ice);
     } else if (menu->page==TITLE_CONFIRM_DELETE || menu->page==TITLE_CONFIRM_RETURN) {
         bool deleting=menu->page==TITLE_CONFIRM_DELETE;
@@ -2449,7 +2733,8 @@ static void draw(const View *v, const Game *g) {
         else if (g->station_page==STATION_HUB && dock_mode(v)) flight_operations(v,g);
         else if (g->station_page==STATION_HUB) station_directory(v,g);
         else if (g->station_page==STATION_CONTRACTS) station_contracts(v,g);
-        else if (g->station_page==STATION_MINING && g->mining.tab==MINING_CONTRACTS && dock_mode(v)) station_contracts(v,g);
+        else if (g->station_page==STATION_MINING && g->mining.tab==MINING_CONTRACTS && (dock_mode(v) || g->tow_board))
+            station_contracts(v,g);
         else if (g->station_page==STATION_MINING) mining_station(v,g);
         else berth(v,g);
     } else {
@@ -2464,7 +2749,7 @@ static void overlay_row(const View *v,int x,int y,int width,const char *label,bo
 }
 
 static const char *overlay_vessel(const Game *g) {
-    return g->stage==TUG ? "Port Tug" : mining_hulls[g->mining.ship].name;
+    return g->stage==TUG ? g->tow_contract ? "Yard Lorry" : "Port Tug" : mining_hulls[g->mining.ship].name;
 }
 
 static const char *const cargo_icons[]={"ore_ferrite","ore_cobalt","ore_silicate","ore_copper","ore_iridium"};
@@ -3191,7 +3476,10 @@ static void draw_refinery(const View *v,const Game *g,const Overlay *overlay) {
     if (limit) weight-=quantity*(REFINE_INPUT*ore->unit_kg-REFINE_OUTPUT*recipe->output.unit_kg);
     snprintf(line,sizeof(line),"Hold after refining  %u kg",weight);
     text_at(v,323,235,line,8,paper);
-    if (limit) {
+    bool prepared=g->chapter_jobs==CHAPTER_TOWING && selected==0;
+    if (prepared) {
+        dock_button(v,323,371,272,37,"Review Breakwater Freight",DOCK_SERVICE,STATION_VISIT_CONTRACTS);
+    } else if (limit) {
         dock_button(v,323,279,44,32,"-",DOCK_REFINE_QUANTITY,-1);
         dock_button(v,551,279,44,32,"+",DOCK_REFINE_QUANTITY,1);
         snprintf(line,sizeof(line),"%u / %u batches",quantity,limit);
@@ -3200,7 +3488,8 @@ static void draw_refinery(const View *v,const Game *g,const Overlay *overlay) {
     } else text_field(v,323,371,292,cargo_reserved(g,recipe->ore) ? "Ore reserved for a contract." :
         cargo_material_count(g,g->mining.ship,recipe->ore)<REFINE_INPUT ? "Load at least 3 units of ore." :
         "Make room in your hold for the output.",8,amber);
-    text_at(v,31,441,"Choose a recipe and hold [CROSS] to refine.",9,paper);
+    text_at(v,31,441,prepared ? "Two plates are ready to load onto the trailer." :
+            "Choose a recipe and hold [CROSS] to refine.",9,paper);
     if (overlay->notice) text_at(v,31,461,overlay->notice,8,amber);
 }
 
@@ -3348,7 +3637,7 @@ static void overlay_save_details(const View *v,SaveInfo slot,int y) {
         text_at(v,492,y+84,line,9,muted);
 }
 
-static void overlay_options(const View *v,const Game *g,const Overlay *overlay,const Checkpoint *checkpoint) {
+static void overlay_options(const View *v,const Game *g,const Overlay *overlay,const Checkpoint *checkpoint,const TitleMenu *title) {
     if (overlay->page==OVERLAY_LIST) {
         static const char *names[]={"Save Game","Load Game","Settings","Exit to Main Menu"};
         text_at(v,41,104,"GAME OPTIONS",10,amber);
@@ -3368,11 +3657,16 @@ static void overlay_options(const View *v,const Game *g,const Overlay *overlay,c
         text_at(v,492,325,checkpoint_can_save(g) ? "Manual save is available at this dock." :
                 "Dock at a station to save manually.",9,muted);
     } else if (overlay->page==OVERLAY_SETTINGS) {
-        text_at(v,41,104,"FLIGHT SETTINGS",10,amber);
-        overlay_row(v,36,152,399,g->invert_y ? "Pitch   Inverted" : "Pitch   Standard",true);
-        text_at(v,492,113,"Pitch direction",11,ice);
-        dock_target(v,36,152,399,34,DOCK_ACCEPT,0);
-        if (!dock_mode(v)) text_at(v,492,155,"[CROSS]  toggle pitch direction",9,paper);
+        text_at(v,41,104,"SETTINGS",10,amber);
+        for (unsigned i=0;i<=LEVELS;i++) {
+            char line[48];
+            preference_label(line,sizeof(line),title,i,g->invert_y);
+            int y=146+43*i;
+            overlay_row(v,36,y,399,line,overlay->setting==i);
+            dock_target(v,36,y,399,34,DOCK_OPTION,i);
+        }
+        text_at(v,492,113,"[CROSS]  Change setting",10,ice);
+        text_at(v,492,155,"Volume cycles from 100% to 0%.",9,paper);
     } else if (overlay->page==OVERLAY_SAVE || overlay->page==OVERLAY_LOAD) {
         text_at(v,41,104,overlay->page==OVERLAY_SAVE ? "SAVE GAME" : "LOAD GAME",10,amber);
         for (unsigned slot=0;slot<SAVE_SLOTS;slot++) {
@@ -3434,7 +3728,7 @@ static void draw_travel_confirm(const View *v,const Game *g,const Overlay *overl
     text_at(v,318,340,dock_mode(v) ? "Hold [CROSS] to confirm" : "[DPAD] Select   [CROSS] Confirm   [CIRCLE] Back",7,ice);
 }
 
-static void draw_overlay(const View *v,const Game *g,const Overlay *overlay,const Checkpoint *checkpoint) {
+static void draw_overlay(const View *v,const Game *g,const Overlay *overlay,const Checkpoint *checkpoint,const TitleMenu *title) {
     static const char *tabs[]={"INVENTORY","MISSIONS","SECTOR VIEW","OPTIONS"};
     SDL_BlendMode blend;
     SDL_GetRenderDrawBlendMode(v->renderer,&blend);
@@ -3449,6 +3743,13 @@ static void draw_overlay(const View *v,const Game *g,const Overlay *overlay,cons
     bool direct=overlay->launch_page || overlay->contract_map;
     text_at(v,26,13,overlay->contract_map ? "CONTRACT MAP" : direct ? tabs[overlay->tab] : "SHIP MENU",13,ice);
     text_at(v,758,19,g->screen==FLIGHT ? "FLIGHT PAUSED" : "DOCKED",9,amber);
+    if (overlay->contract_map && g->docked_at==MAP_BREAKWATER) {
+        ContractOffer offer=overlay->contract_preview ? board_offer(g,g->contract_cursor) :
+                                                       contract_offer(g->contract_id);
+        char contract[80];
+        snprintf(contract,sizeof(contract),"%s  /  Payout %d cr",offer.target,offer.payout);
+        text_at(v,26,51,contract,10,paper);
+    }
     for (unsigned i=0;!direct && i<OVERLAY_TABS;i++) {
         bool active=i==(unsigned)overlay->tab;
         int x=18+232*(int)i;
@@ -3469,7 +3770,7 @@ static void draw_overlay(const View *v,const Game *g,const Overlay *overlay,cons
         switch (overlay->tab) {
             case OVERLAY_INVENTORY: overlay_inventory(v,g,overlay); break;
             case OVERLAY_MISSIONS: overlay_missions(v,g,overlay); break;
-            case OVERLAY_OPTIONS: overlay_options(v,g,overlay,checkpoint); break;
+            case OVERLAY_OPTIONS: overlay_options(v,g,overlay,checkpoint,title); break;
             default: break;
         }
     }
@@ -3603,7 +3904,8 @@ static Input dock_action(DockTarget target,Game *g,Overlay *overlay,const TitleM
         case DOCK_MORE: input.aim_mode=true; break;
         case DOCK_MISSION: overlay->rows[OVERLAY_MISSIONS]=(unsigned)id; break;
         case DOCK_OPTION:
-            overlay->rows[OVERLAY_OPTIONS]=(unsigned)id;
+            if (overlay->page==OVERLAY_SETTINGS) overlay->setting=(unsigned)id;
+            else overlay->rows[OVERLAY_OPTIONS]=(unsigned)id;
             input.accept=true;
             break;
         case DOCK_SAVE_SLOT:
@@ -3632,6 +3934,8 @@ static Input dock_action(DockTarget target,Game *g,Overlay *overlay,const TitleM
             overlay->service=DOCK_KILN_DELIVERY;
             overlay->notice=NULL;
             break;
+        case DOCK_TOW_BOARD: game_open_tow_board(g); break;
+        case DOCK_TOW_ROW: g->tow_cursor=(unsigned)id; break;
         case DOCK_KILN_CONFIRM:
             if (kiln_delivery_action(g)) overlay->notice=g->kiln_delivery==CONTRACT_PAID ?
                   "Delivery paid." : "Delivery accepted.";
@@ -3772,7 +4076,7 @@ static void draw_game_ui(View *view,const Game *g,const Overlay *overlay,const C
         else draw(view,g);
         if (overlay->active) {
             cursor->collecting=available;
-            draw_overlay(view,g,overlay,checkpoint);
+            draw_overlay(view,g,overlay,checkpoint,title);
         }
     }
     if (view->station_offset) {
@@ -3794,9 +4098,14 @@ enum Buttons {
 static void flight_shortcuts(Input *in,unsigned held,unsigned pending,unsigned *consumed,
                              bool *back_pending,const Game *g) {
     // Resolve Circle on release so either button can lead the weapons chord.
-    if (in->back) *back_pending=true;
-    in->back=*back_pending && !(held&B_BACK);
-    if (!(held&B_BACK)) *back_pending=false;
+    if (docking_pending(g)) {
+        in->back=(pending&B_BACK) && !(held&B_BOOST);
+        *back_pending=false;
+    } else {
+        if (in->back) *back_pending=true;
+        in->back=*back_pending && !(held&B_BACK);
+        if (!(held&B_BACK)) *back_pending=false;
+    }
     if (held&B_BOOST) {
         if (held&B_ALT) {
             in->battery|=(pending&(B_ALT|B_BOOST))!=0;
@@ -3944,6 +4253,122 @@ static bool capture_scenes(const View *view,const char *directory) {
 }
 #endif
 
+#ifdef BRINK_TRAFFIC_STRESS
+typedef struct {
+    double traffic_ms,draw_ms,frame_ms;
+    unsigned contacts,radar;
+} TrafficStressSample;
+
+static int run_traffic_stress(View *view,const char *path,int arm_mhz,FILE *capture) {
+    static const unsigned densities[]={0,16,32,TRAFFIC_STRESS_MAX};
+    static const char *const names[]={"breakwater","cinder_works","vein_field"};
+    const Vec sites[]={cargo_dock_position,system_sites[MAP_MINING_STATION].position,
+                       system_sites[MAP_QUARRY].position};
+    enum { WARMUP=60, MEASURED=360,
+           PASSES=sizeof(sites)/sizeof(*sites)*sizeof(densities)/sizeof(*densities) };
+    TrafficStressSample *samples=calloc(PASSES*MEASURED,sizeof(*samples));
+    const size_t frame_bytes=WIDTH*HEIGHT*3;
+    unsigned char *pixels=capture ? malloc(frame_bytes) : NULL;
+    if (!samples || (capture && !pixels)) {
+        free(samples);
+        free(pixels);
+        return 1;
+    }
+    const double ms_per_tick=1000.0/SDL_GetPerformanceFrequency();
+    const float dt=1.f/FPS;
+    unsigned recorded=0;
+    for (unsigned site=0;site<sizeof(sites)/sizeof(*sites);site++) {
+        for (unsigned tier=0;tier<sizeof(densities)/sizeof(*densities);tier++) {
+            Game g;
+            game_new(&g);
+            g.stage=FREE_FLIGHT;
+            g.screen=FLIGHT;
+            g.docked_at=site==0 ? MAP_BREAKWATER : MAP_MINING_STATION;
+            g.route.destination=g.docked_at;
+            view->speed_particles=(SpeedParticles){0};
+            Uint64 previous_present=0;
+            for (int frame=-WARMUP;frame<MEASURED;frame++) {
+                SDL_Event event;
+                while (SDL_PollEvent(&event)) {
+                    if (event.type==SDL_QUIT) {
+                        free(samples);
+                        free(pixels);
+                        return 1;
+                    }
+                }
+                float t=frame*dt;
+                unsigned clock_steps=(frame+WARMUP)*WORLD_TIME_RATE;
+                g.world_seconds=60*WORLD_TIME_RATE+clock_steps/FPS;
+                g.clock_fraction=(float)(clock_steps%FPS)/FPS;
+                g.position=add(sites[site],vec(-230+80*t,280,1850-250*t));
+                g.velocity=vec(80,0,-250);
+                g.speed=length(g.velocity);
+                g.attitude=attitude_at(3.1415927f+.46f*sinf(t*1.05f),-.035f);
+                g.chase_forward=g.attitude.forward;
+                Uint64 traffic_start=SDL_GetPerformanceCounter();
+                traffic_step(&g,dt);
+                traffic_stress_step(&g,sites[site],densities[tier],t,dt);
+                Uint64 traffic_end=SDL_GetPerformanceCounter();
+                speed_particles_step(&view->speed_particles,&g,dt);
+                Uint64 draw_start=SDL_GetPerformanceCounter();
+                draw(view,&g);
+                Uint64 draw_end=SDL_GetPerformanceCounter();
+                if (capture && frame>=0 &&
+                    (SDL_RenderReadPixels(view->renderer,NULL,SDL_PIXELFORMAT_RGB24,pixels,WIDTH*3)<0 ||
+                     fwrite(pixels,1,frame_bytes,capture)!=frame_bytes)) {
+                    fprintf(stderr,"Traffic frame capture failed: %s\n",SDL_GetError());
+                    free(samples);
+                    free(pixels);
+                    return 1;
+                }
+                SDL_RenderPresent(view->renderer);
+                Uint64 end=SDL_GetPerformanceCounter();
+                double frame_ms=(end-previous_present)*ms_per_tick;
+                previous_present=end;
+                if (frame<0) continue;
+                TrafficStressSample *sample=&samples[recorded++];
+                *sample=(TrafficStressSample){
+                    .traffic_ms=(traffic_end-traffic_start)*ms_per_tick,
+                    .draw_ms=(draw_end-draw_start)*ms_per_tick,
+                    .frame_ms=frame_ms
+                };
+                for (unsigned id=0;id<traffic_count(&g);id++) {
+                    sample->contacts+=traffic_nearby(&g,id,TRAFFIC_CONTACT_RANGE);
+                    sample->radar+=traffic_nearby(&g,id,TRAFFIC_RADAR_RANGE);
+                }
+            }
+        }
+    }
+
+    free(pixels);
+    if (capture) {
+        free(samples);
+        return 0;
+    }
+    FILE *csv=fopen(path,"w");
+    if (!csv) {
+        perror(path);
+        free(samples);
+        return 1;
+    }
+    fprintf(csv,"site,added_ships,frame,arm_mhz,contacts,radar_contacts,traffic_ms,draw_ms,frame_ms\n");
+    unsigned index=0;
+    for (unsigned site=0;site<sizeof(sites)/sizeof(*sites);site++) {
+        for (unsigned tier=0;tier<sizeof(densities)/sizeof(*densities);tier++) {
+            for (unsigned frame=0;frame<MEASURED;frame++) {
+                const TrafficStressSample *s=&samples[index++];
+                fprintf(csv,"%s,%u,%u,%d,%u,%u,%.4f,%.4f,%.4f\n",names[site],densities[tier],
+                        frame,arm_mhz,s->contacts,s->radar,s->traffic_ms,s->draw_ms,s->frame_ms);
+            }
+        }
+    }
+    bool write_error=ferror(csv);
+    int close_result=fclose(csv);
+    free(samples);
+    return write_error || close_result!=0;
+}
+#endif
+
 int main(int argc, char **argv) {
     int result=1;
 #ifdef BRINK_VITA
@@ -3953,7 +4378,6 @@ int main(int argc, char **argv) {
     const char *art="app0:/visuals.bin";
     const char *geometry="app0:/meshes.bin";
     const char *sky="app0:/sky.bin";
-    const char *engine_path="app0:/cutter-engine.wav";
 #ifdef BRINK_VITA_QA
     const char *save_path="ux0:/data/BrinkCourier/horizon-test";
     sceIoMkdir("ux0:/data/BrinkCourier",0777);
@@ -3964,17 +4388,14 @@ int main(int argc, char **argv) {
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
 #else
     const char *art=argc>1 ? argv[1] : "visuals.bin";
-    char geometry_path[1024],sky_path[1024],engine_file[1024];
+    char geometry_path[1024],sky_path[1024];
     const char *separator=strrchr(art,'/');
     int prefix=separator ? (int)(separator-art)+1 : 0;
     if (snprintf(geometry_path,sizeof(geometry_path),"%.*smeshes.bin",prefix,art)
         >=(int)sizeof(geometry_path)) return 1;
     if (snprintf(sky_path,sizeof(sky_path),"%.*ssky.bin",prefix,art)>=(int)sizeof(sky_path)) return 1;
     const char *geometry=geometry_path;
-    if (snprintf(engine_file,sizeof(engine_file),"%.*scutter-engine.wav",prefix,art)
-        >=(int)sizeof(engine_file)) return 1;
     const char *sky=sky_path;
-    const char *engine_path=engine_file;
     Uint32 config=SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER;
     SDL_GameController *pad=NULL;
     char *save_path=NULL;
@@ -3985,7 +4406,6 @@ int main(int argc, char **argv) {
         SDL_WINDOWPOS_CENTERED,WIDTH,HEIGHT,SDL_WINDOW_SHOWN);
     DockCursor cursor={0};
     View view={.dock=&cursor};
-    EngineAudio engine_audio={0};
 #ifdef BRINK_VITA
     view.controller_connected=true;
 #else
@@ -4014,7 +4434,28 @@ int main(int argc, char **argv) {
         fprintf(stderr,"Unable to open 3D scene packs %s and %s: %s\n",geometry,sky,SDL_GetError());
         goto cleanup;
     }
+#ifdef BRINK_VITA
+    mesh_load_port_frames(view.scene,"app0:/arrivals.bin");
+#endif
     SDL_SetTextureBlendMode(view.mesh_layer,SDL_BLENDMODE_BLEND);
+#ifdef BRINK_TRAFFIC_STRESS
+#ifdef BRINK_VITA
+    result=run_traffic_stress(&view,"ux0:/data/BrinkCourierTraffic.csv",scePowerGetArmClockFrequency(),NULL);
+#else
+    if (argc==4 && !strcmp(argv[2],"--traffic-video-raw")) {
+        FILE *capture=fopen(argv[3],"wb");
+        if (!capture) {
+            perror(argv[3]);
+            goto cleanup;
+        }
+        result=run_traffic_stress(&view,NULL,0,capture);
+        if (fclose(capture)!=0) result=1;
+    } else {
+        result=run_traffic_stress(&view,"BrinkCourierTraffic.csv",0,NULL);
+    }
+#endif
+    goto cleanup;
+#endif
     Game game;
     game_new(&game);
 #ifndef BRINK_VITA
@@ -4157,11 +4598,22 @@ int main(int argc, char **argv) {
     TitleMenu title;
     Overlay overlay={0};
     title_init(&title,save_path);
-    engine_audio=open_engine_audio(engine_path);
+#ifdef BRINK_VITA
+    const char *folder="app0:/";
+#else
+    char audio_folder[1024];
+    snprintf(audio_folder,sizeof(audio_folder),"%.*s",prefix,art);
+    const char *folder=audio_folder;
+#endif
+    char bank[1100];
+    snprintf(bank,sizeof(bank),"%sengine-cues.bin",folder);
+    if (!soundtrack_open(folder)) fprintf(stderr,"Unable to start music and effects\n");
+    if (!engine_audio_open(bank)) fprintf(stderr,"Unable to start audio: %s\n",SDL_GetError());
 #ifdef BRINK_VITA_QA
     vita_qa_open();
     bool captured_combat=false,captured_debrief=false;
 #endif
+    bool playing_intro=false;
     SelectGesture select={0};
     unsigned previous=0;
     bool running=true;
@@ -4197,6 +4649,24 @@ int main(int argc, char **argv) {
 #endif
         pending|=held&~previous;
         previous=held;
+        if (playing_intro) {
+            playing_intro=running && intro_draw(view.renderer,pending&B_PAUSE,pending&B_BACK);
+            pending=0;
+            accumulator=0;
+            if (playing_intro) {
+                if (intro_paused()) text_at(&view,38,508,"[START]  resume    [CIRCLE]  skip intro",10,muted);
+                SDL_RenderPresent(view.renderer);
+                if (!(renderer_info.flags&SDL_RENDERER_PRESENTVSYNC)) SDL_Delay(4);
+            } else {
+                intro_close();
+                if (running) {
+                    soundtrack_open(folder);
+                    engine_audio_open(bank);
+                }
+                last=SDL_GetPerformanceCounter();
+            }
+            continue;
+        }
         shortcut_buttons&=held;
         while (accumulator>=1.0/FPS) {
             Input in=axes;
@@ -4221,10 +4691,27 @@ int main(int argc, char **argv) {
             if (!title.active && !overlay.active && game.screen==FLIGHT && game.cinematic.id==SCENE_NONE)
                 flight_shortcuts(&in,held,pending,&shortcut_buttons,&flight_back_pending,&game);
             else flight_back_pending=false;
+            const char *before_notice=overlay.notice;
+            const char *before_trade=overlay.commodity.notice;
             in=dock_input(&cursor,&game,&overlay,&title,in,(held&B_OK)!=0);
             if (title.active) {
                 if (!title_step(&title,in,&game,&checkpoint)) running=false;
                 if (!title.active) overlay=(Overlay){0};
+                if (!title.active && title.play_intro) {
+                    title.play_intro=false;
+                    engine_audio_close();
+                    soundtrack_close();
+                    playing_intro=intro_open(view.renderer,folder,MUSIC_GAIN*title.levels[MASTER]*title.levels[MUSIC]*.0001f);
+                    if (playing_intro) {
+                        pending=shortcut_buttons=0;
+                        accumulator=0;
+                        last=SDL_GetPerformanceCounter();
+                        break;
+                    }
+                    fprintf(stderr,"Intro unavailable, continuing to opening scene\n");
+                    soundtrack_open(folder);
+                    engine_audio_open(bank);
+                }
             } else if (overlay_game_input(&overlay,in,&game,&title,&checkpoint)) {
                 select=(SelectGesture){0};
             } else if (game.cinematic.id==SCENE_NONE && game.handoff!=SCENE_REPORT &&
@@ -4234,9 +4721,18 @@ int main(int argc, char **argv) {
                 bool invert=game.invert_y;
                 game_step(&game,in,1.0f/FPS);
                 if (game.system_map) overlay_open_map(&overlay,&game);
-                if (game.engine_cue!=ENGINE_QUIET) play_engine_audio(&engine_audio);
                 if (invert!=game.invert_y) title_set_pitch(&title,game.invert_y);
             }
+            if (!title.active && ((overlay.notice && overlay.notice!=before_notice &&
+                (strstr(overlay.notice,"unavailable") || strstr(overlay.notice,"cannot") ||
+                 strstr(overlay.notice,"Dock at a station"))) ||
+                (overlay.commodity.notice && overlay.commodity.notice!=before_trade &&
+                 strstr(overlay.commodity.notice,"unavailable"))))
+                soundtrack_notify(DENIED_SOUND);
+            engine_audio_update(!title.active && !overlay.active && game.screen==FLIGHT,
+                                in.brake ? 0 : game.throttle,game.boosting,
+                                game.cruising || game.gate_transit.active);
+            soundtrack_update(&game,title.active,overlay.active,title.levels,1.f/FPS);
             if (title.active) view.speed_particles.seed=0;
             else if (!overlay.active) speed_particles_step(&view.speed_particles,&game,1.0f/FPS);
             pending=0;
@@ -4244,6 +4740,7 @@ int main(int argc, char **argv) {
             if (!running) break;
         }
         if (!running) break;
+        if (playing_intro) continue;
         if (title.active) {
             cursor.visible=false;
             draw_title(&view,&game,&title);
@@ -4285,8 +4782,8 @@ cleanup:
     for (unsigned i=0;i<view.count;i++) SDL_DestroyTexture(view.textures[i].texture);
     if (view.renderer) SDL_DestroyRenderer(view.renderer);
     if (window) SDL_DestroyWindow(window);
-    if (engine_audio.device) SDL_CloseAudioDevice(engine_audio.device);
-    SDL_FreeWAV(engine_audio.samples);
+    engine_audio_close();
+    soundtrack_close();
     SDL_Quit();
 #ifdef BRINK_VITA
     if (arm_clock>0 && arm_clock<444) scePowerSetArmClockFrequency(arm_clock);

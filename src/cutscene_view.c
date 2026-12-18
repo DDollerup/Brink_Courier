@@ -220,7 +220,7 @@ static Camera departure_camera(const Game *g,PortShot port,float t) {
     Vec target=sweep(add(g->position,vec(0,13*framing,0)),
                      add(chase.origin,scale(chase.forward,260*framing)),t);
     Attitude axes=point_camera(eye,target);
-    return (Camera){eye,axes.forward,axes.right,axes.up};
+    return (Camera){.origin=eye,.forward=axes.forward,.right=axes.right,.up=axes.up};
 }
 
 static Camera arrival_camera(Game *ship,PortShot port,float t) {
@@ -236,31 +236,52 @@ static Camera arrival_camera(Game *ship,PortShot port,float t) {
     Vec target=add(ship->position,add(scale(outside,cutter ? -2.5f : -10),
                                      vec(0,cutter ? 1 : 4,0)));
     Attitude axes=point_camera(eye,target);
-    return (Camera){eye,axes.forward,axes.right,axes.up};
+    return (Camera){.origin=eye,.forward=axes.forward,.right=axes.right,.up=axes.up};
 }
 
-static void port_shot(MeshScene *scene,const Game *g,float t) {
+static void port_shot(MeshScene *scene,const Game *g,float t,float progress,bool background_only) {
     PortShot port=port_shot_geometry(g);
     Game ship=*g;
     bool leaving=g->cinematic.id==SCENE_DEPARTURE;
     Camera camera=leaving ? departure_camera(g,port,t) : arrival_camera(&ship,port,t);
     Lens lens={FLIGHT_AIM_X*.5f,FLIGHT_AIM_Y*.5f,FLIGHT_FOCAL*.5f,0,0,SCENE_WIDTH,SCENE_HEIGHT};
-    mesh_begin_flight(scene,camera,lens);
-    mesh_draw_distant_sector(scene,camera,lens);
-    if (port.model==PORT_CINDER)
-        mesh_draw_mining_station(scene,camera,lens,port.model_origin);
-    else if (port.model==PORT_KILN) mesh_draw(scene,KILN_DEPOT_MESH,camera,lens,port.model_origin,0,0,0,1);
-    else mesh_draw_breakwater(scene,camera,lens,port.model_origin);
+    unsigned frame=PORT_FRAMES;
+    if (!leaving && port.model!=PORT_KILN) {
+        unsigned path=(port.model==PORT_CINDER ? 2 : 0)+(g->mining.ship!=COURIER_SHIP);
+        frame=path*(ARRIVAL_STEPS+1)+(unsigned)(progress*ARRIVAL_STEPS+.5f);
+    } else if (leaving && port.model==PORT_CINDER) {
+        // The launch is scripted until the chase camera takes over. The
+        // stationary fade shares one frame, then flight advances at 60 Hz.
+        unsigned tick=(unsigned)(g->cinematic.elapsed*60+.5f);
+        unsigned fade=(unsigned)(PORT_SCENE_FADE_SECONDS*60+.5f);
+        unsigned sample=tick<fade ? 0 : tick-fade+1;
+        unsigned path=g->mining.ship;
+        if (path==COURIER_SHIP && g->loadout[DRIVE]==COURIER_DRIVE) path=MINING_SHIP_COUNT;
+        if (sample<DEPARTURE_FRAMES) frame=ARRIVAL_FRAMES+path*DEPARTURE_FRAMES+sample;
+    }
+    if (background_only || !mesh_begin_port_frame(scene,frame)) {
+        mesh_begin_flight(scene,camera,lens);
+        mesh_draw_distant_sector(scene,camera,lens);
+        if (port.model==PORT_CINDER)
+            mesh_draw_mining_station(scene,camera,lens,port.model_origin);
+        else if (port.model==PORT_KILN) mesh_draw(scene,KILN_DEPOT_MESH,camera,lens,port.model_origin,0,0,0,1);
+        else mesh_draw_breakwater(scene,camera,lens,port.model_origin);
+    }
+    if (background_only) return;
     mesh_draw_player(scene,camera,lens,&ship,ship_model_scale(&ship),aim_reference(&ship));
+}
+
+void draw_port_background(MeshScene *scene,const Game *game,float progress) {
+    port_shot(scene,game,progress*progress*(3-2*progress),progress,true);
 }
 
 SceneEffects cutscene_world(MeshScene *scene,const Game *game) {
     const SceneCue *cue=cutscene_cue(&game->cinematic);
     if (!cue) return (SceneEffects){0};
-    float t=clamp(cutscene_shot_progress(&game->cinematic),0,1);
-    t=t*t*(3-2*t);
+    float progress=clamp(cutscene_shot_progress(&game->cinematic),0,1);
+    float t=progress*progress*(3-2*progress);
     if (game->cinematic.id==SCENE_DEPARTURE || game->cinematic.id==SCENE_ARRIVAL) {
-        port_shot(scene,game,t);
+        port_shot(scene,game,t,progress,false);
         return (SceneEffects){0};
     }
     mesh_scene_clear(scene);

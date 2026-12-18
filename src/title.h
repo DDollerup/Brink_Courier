@@ -2,6 +2,7 @@
 #define BRINK_TITLE_H
 
 #include "checkpoint.h"
+#include "soundtrack.h"
 
 typedef enum {
     TITLE_START, TITLE_CONTINUE, TITLE_LOAD, TITLE_DELETE, TITLE_OPTIONS, TITLE_EXIT, TITLE_CHOICES
@@ -17,10 +18,13 @@ typedef struct {
     TitlePage page;
     unsigned row,slot;
     int last_slot,pitch;
-    bool active,confirm;
+    unsigned preference;
+    unsigned char levels[LEVELS];
+    bool active,confirm,play_intro;
     const char *notice;
 } TitleMenu;
 
+void title_adjust(TitleMenu *menu,unsigned row);
 void title_init(TitleMenu *menu,const char *directory);
 void title_open(TitleMenu *menu,bool in_flight);
 bool title_step(TitleMenu *menu,Input input,Game *game,Checkpoint *checkpoint);

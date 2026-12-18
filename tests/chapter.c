@@ -173,6 +173,9 @@ static void test_personal_travel(Game g) {
     CHECK(length(sub(g.position,distant))<ROUTE_ARRIVAL_RADIUS);
     Vec nearby=add(distant,vec(0,0,4500));
     CHECK(place_personal_waypoint(&g,nearby) && g.route.count==0);
+    Game unconfirmed=g;
+    tick(&unconfirmed,(Input){.cruise=true});
+    CHECK(unconfirmed.route.plotted && !unconfirmed.route.active && unconfirmed.cruise_charge>0);
     CHECK(game_map_input(&g,(Input){.alternate=true}));
     CHECK(g.route.active);
     finish_auto_travel(&g);
@@ -218,8 +221,17 @@ static void test_survey_pin_handoff(Game g) {
     CHECK(manual.route.active);
     for (unsigned frame=0;frame<10;frame++) tick(&manual,(Input){.brake=true});
     CHECK(!manual.route.active && manual.route.plotted && manual.route.interrupted);
-    CHECK(game_map_input(&manual,(Input){.alternate=true}));
-    CHECK(manual.route.active && !manual.route.interrupted);
+    manual.map_cursor=MAP_BREAKWATER;
+    CHECK(!auto_travel_available(&manual) && auto_travel_resume_available(&manual));
+    CHECK(!game_map_input(&manual,(Input){.alternate=true}));
+    Vec prior=manual.position;
+    SelectGesture select={0};
+    for (unsigned frame=0;frame<60 && !manual.route.active;frame++) {
+        SelectAction action=select_gesture(&select,true,frame==0,true,1.f/60);
+        tick(&manual,(Input){.cruise=action==SELECT_HOLD});
+    }
+    CHECK(manual.route.active && !manual.route.interrupted && manual.route.destination==MAP_PERSONAL &&
+          manual.map_cursor==MAP_BREAKWATER && length(sub(manual.position,prior))<1000);
     finish_auto_travel(&manual);
     finish_auto_travel(&g);
     CHECK(!g.route.plotted && !manual.route.plotted &&
@@ -311,6 +323,10 @@ static void test_bounty(Game g) {
     CHECK(g.contract_status==CONTRACT_REPORT && g.map_cursor==MAP_BREAKWATER && g.hull>0 && g.route.count==2 &&
           g.route.gates[0]==2*FREIGHT_LANE+1 && g.route.gates[1]==2*CARGO_LANE+1);
     CHECK(flight_threats_remain(&g) && !auto_travel_available(&g));
+    Game blocked=g;
+    blocked.route.interrupted=true;
+    tick(&blocked,(Input){.cruise=true});
+    CHECK(blocked.route.plotted && !blocked.route.active && !auto_travel_resume_available(&blocked));
     // Escorts can break off from damage, independently of the leader's defeat.
     for (unsigned id=BOUNTY_TARGET+1;id<ENEMY_COUNT;id++)
         if (g.enemies[id].alive) g.enemies[id].hull=1;
@@ -398,19 +414,35 @@ static void check_port_scenes(void) {
         manual.velocity=vec(0,0,0);
         tick(&manual,(Input){.accept=true});
         CHECK(manual.handoff==SCENE_ARRIVAL);
-        CHECK(manual.handoff_time==3);
+        CHECK(manual.handoff_time==3 && docking_progress(&manual)==0 && !docking_waiting_for_clearance(&manual));
+        Game routed=manual;
+        routed.route=(TravelRoute){.plotted=true,.active=true,.destination=ports[port]};
+        routed.map_cursor=ports[port];
+        tick(&routed,(Input){.back=true});
+        CHECK(!docking_pending(&routed) && routed.cinematic.id==SCENE_NONE && routed.screen==FLIGHT &&
+              routed.route.plotted && !routed.route.active && routed.route.interrupted &&
+              routed.route.destination==ports[port]);
+        CHECK(routed.info && !strcmp(routed.info,"Hold [SELECT] to resume Auto Travel"));
+        for (unsigned frame=0;frame<60;frame++) tick(&routed,(Input){0});
+        CHECK(!docking_pending(&routed) && auto_travel_resume_available(&routed));
+        tick(&routed,(Input){.cruise=true});
+        CHECK(routed.route.active);
+        finish_auto_travel(&routed);
+        CHECK(routed.screen==BERTH && routed.docked_at==ports[port]);
         Game cancelled=manual;
+        cancelled.route=(TravelRoute){.plotted=true,.destination=ports[port]};
         cancelled.position=add(dock.position,vec(0,0,dock.radius+80));
         tick(&cancelled,(Input){.x=.65f});
         CHECK(cancelled.screen==FLIGHT && cancelled.handoff==SCENE_NONE &&
-              cancelled.cinematic.id==SCENE_NONE);
+              cancelled.cinematic.id==SCENE_NONE && cancelled.route.plotted);
         cancelled=manual;
         cancelled.position=add(dock.position,vec(0,0,90));
         tick(&cancelled,(Input){0});
-        CHECK(cancelled.handoff==SCENE_NONE);
+        CHECK(cancelled.handoff==SCENE_NONE && cancelled.info && strstr(cancelled.info,"Request docking again"));
         Vec heading=manual.attitude.forward;
         tick(&manual,(Input){.x=.65f});
         CHECK(length(sub(heading,manual.attitude.forward))>0);
+        CHECK(docking_progress(&manual)>0);
         for (unsigned frame=0;frame<177;frame++) tick(&manual,(Input){0});
         CHECK(manual.handoff==SCENE_ARRIVAL && manual.cinematic.id==SCENE_NONE);
         for (unsigned frame=0;frame<5 && manual.cinematic.id==SCENE_NONE;frame++)
@@ -562,15 +594,79 @@ static void check_ambient_traffic(void) {
     CHECK(!traffic_nearby(&g,TRAFFIC_ORE,TRAFFIC_CONTACT_RANGE));
 }
 
+enum { MINING_TEST_MOUNT = GUN_COUNT-1 };
+
+static void arm_test_mining_laser(Game *g,ItemId item) {
+    g->owned|=1u<<item;
+    g->gun_focus=MINING_TEST_MOUNT;
+    shop_execute(g,(ShopQuote){SHOP_FIT,item,NULL,0});
+    CHECK(mounted_gun(g,MINING_TEST_MOUNT)==item);
+    g->guns_enabled=1u<<MINING_TEST_MOUNT;
+    g->screen=FLIGHT;
+}
+
+static void check_vein_sparks(Game g,ItemId item,Vec prospect) {
+    arm_test_mining_laser(&g,item);
+    aim_at_vein(&g,0,0,prospect);
+    g.chase_forward=g.attitude.forward;
+    const Input fire={.fire=true,.brake=true};
+    Game working=g;
+    tick(&working,fire);
+    MiningBeam beam=working.mining_beams[MINING_TEST_MOUNT];
+    CHECK(beam.active && beam.vein_contact && working.mining.quarry[0].progress[0]>0);
+    Vec ray=unit(sub(beam.end,beam.start));
+    float reach=mining_tools[mining_weapon_type(item)].range;
+    MiningAim surface=mining_ray(&working,beam.start,ray,reach);
+    CHECK(surface.rock==0 && surface.vein==0 && length(sub(surface.point,beam.end))<.1f);
+    tick(&working,(Input){.brake=true});
+    CHECK(!working.mining_beams[MINING_TEST_MOUNT].active);
+
+    Game blocked=g;
+    blocked.mining.hold[PROSPECTOR_SHIP].ore[1]=cargo_fit_units(&blocked,PROSPECTOR_SHIP,1);
+    tick(&blocked,fire);
+    CHECK(blocked.mining.hold_full && blocked.mining.quarry[0].progress[0]==0);
+    CHECK(blocked.mining_beams[MINING_TEST_MOUNT].active && blocked.mining_beams[MINING_TEST_MOUNT].vein_contact);
+
+    blocked=g;
+    blocked.enemies[1]=(Enemy){.alive=true,.hull=40,.position=add(beam.start,scale(ray,200))};
+    tick(&blocked,fire);
+    CHECK(blocked.mining_beams[MINING_TEST_MOUNT].active && !blocked.mining_beams[MINING_TEST_MOUNT].vein_contact);
+    CHECK(blocked.mining.quarry[0].progress[0]==0 && blocked.enemies[1].hull<40);
+
+    // Keep the same aim once the vein is gone. The beam still hits the rock.
+    for (unsigned frame=0;frame<112;frame++) tick(&working,fire);
+    CHECK(mining_vein_count(&working,0)==1 && working.mining.hold[PROSPECTOR_SHIP].ore[0]==ORE_PER_VEIN);
+    CHECK(working.mining_beams[MINING_TEST_MOUNT].active && !working.mining_beams[MINING_TEST_MOUNT].vein_contact);
+    surface=mining_ray(&working,beam.start,ray,reach);
+    CHECK(surface.rock==0 && surface.vein<0);
+
+    Vec away=scale(g.attitude.forward,-1);
+    g.attitude=attitude_at(atan2f(away.x,away.z),atan2f(away.y,hypotf(away.x,away.z)));
+    g.chase_forward=g.attitude.forward;
+    CHECK(mining_sight(&g,reach).rock==MINING_ROCKS);
+    tick(&g,fire);
+    CHECK(g.mining_beams[MINING_TEST_MOUNT].active && !g.mining_beams[MINING_TEST_MOUNT].vein_contact);
+}
+
 static void check_beam_combat(Game g,ItemId item) {
-    g.owned|=1u<<item;
-    g.gun_focus=GUN_COUNT-1;
-    shop_execute(&g,(ShopQuote){SHOP_FIT,item,NULL,0});
-    CHECK(mounted_gun(&g,GUN_COUNT-1)==item);
-    g.guns_enabled=1u<<(GUN_COUNT-1);
-    g.screen=FLIGHT;
+    arm_test_mining_laser(&g,item);
     g.position=vec(1500,100,1500);
     g.attitude=attitude_at(0,0);
+    g.enemies[1]=(Enemy){.alive=true,.hull=40,.shield=40,
+        .position=add(g.position,vec(0,0,320))};
+    Game sustained=g;
+    tick(&sustained,(Input){.fire=true});
+    CHECK(sustained.enemies[1].shield<40);
+    ShieldRipple first=sustained.enemies[1].shield_ripple;
+    CHECK(first.remaining==SHIELD_RIPPLE_SECONDS);
+    float shield=sustained.enemies[1].shield;
+    for (unsigned frame=0;frame<12;frame++) tick(&sustained,(Input){.fire=true});
+    ShieldRipple fading=sustained.enemies[1].shield_ripple;
+    CHECK(sustained.enemies[1].shield<shield && fading.remaining>0 && fading.remaining<first.remaining);
+    CHECK(length(sub(fading.local_hit,first.local_hit))<.001f);
+    for (unsigned frame=0;frame<10;frame++) tick(&sustained,(Input){.fire=true});
+    CHECK(sustained.enemies[1].shield_ripple.remaining==SHIELD_RIPPLE_SECONDS);
+
     g.enemies[1]=(Enemy){.alive=true,.hull=40,.shield=4,
         .position=add(g.position,vec(0,0,320))};
     g.enemies[2]=g.enemies[1];
@@ -621,6 +717,8 @@ static void test_mining(void) {
     mining_strokes(0,0,ore);
     Vec normal=unit(cross(sub(surface[1],surface[0]),sub(surface[2],surface[0])));
     Vec prospect=add(scale(add(ore[0].a,ore[0].b),.5f),scale(normal,1050));
+    check_vein_sparks(g,SURVEY_WEAPON,prospect);
+    check_vein_sparks(g,DEEP_CUT_WEAPON,prospect);
     aim_at_vein(&independent,0,0,prospect);
     Game fixed_sight=independent;
     fixed_sight.chase_forward=fixed_sight.attitude.forward;
@@ -776,7 +874,8 @@ static Game jump_gate_probe(float x) {
     g.position=add(jump_gate_position,vec(x,0,560));
     g.barge=add(g.position,vec(0,0,62));
     g.attitude=attitude_at(3.14159265f,0);
-    g.tow_direction=g.chase_forward=g.attitude.forward;
+    g.tow_attitude=g.attitude;
+    g.chase_forward=g.attitude.forward;
     g.throttle=1;
     return g;
 }
@@ -989,6 +1088,30 @@ static void fly_tug_opening(Game *g) {
     CHECK(g->tug_lesson==TUG_SECURED);
     for (int frame=0;frame<3*60 && g->tug_lesson==TUG_SECURED;frame++) tick(g,(Input){0});
     CHECK(g->tug_lesson==TUG_DEPART && g->radio.id==RADIO_TOW_DEPART);
+    CHECK(g->tow_camera_blend>.99f);
+    Vec eye=sub(flight_camera_origin(g),g->position);
+    CHECK(fabsf(dot(eye,g->attitude.up)-100)<.1f && fabsf(dot(eye,g->attitude.right))<.1f);
+    CHECK(fabsf(dot(eye,g->attitude.forward)+166)<.1f);
+    CHECK(dot(flight_camera_attitude(g).forward,g->attitude.up)<-.2f);
+    Game maneuver=*g;
+    for (unsigned frame=0;frame<120;frame++)
+        tick(&maneuver,(Input){.x=.65f,.y=-.8f,.strafe=.65f});
+    CHECK(fabsf(maneuver.tow_attitude.forward.y)>.1f && fabsf(maneuver.tow_attitude.right.y)>.05f);
+    CHECK(fabsf(dot(maneuver.tow_attitude.forward,maneuver.tow_attitude.up))<.001f);
+    CHECK(fabsf(length(maneuver.tow_attitude.up)-1)<.001f);
+    CHECK(dot(maneuver.tow_attitude.up,bank_attitude(maneuver.attitude,maneuver.bank).up)>.9f);
+    maneuver.tug_lesson=TUG_DOCK_CLEAR;
+    Attitude detached=maneuver.tow_attitude;
+    tick(&maneuver,(Input){.x=-1,.y=1});
+    CHECK(length(sub(maneuver.tow_attitude.forward,detached.forward))==0 &&
+          length(sub(maneuver.tow_attitude.up,detached.up))==0);
+    for (unsigned frame=0;frame<120;frame++) tick(&maneuver,(Input){.brake=true});
+    CHECK(maneuver.tow_camera_blend>.99f);
+    maneuver.position=add(maneuver.barge,scale(maneuver.attitude.forward,300));
+    tick(&maneuver,(Input){.brake=true});
+    CHECK(maneuver.tow_camera_blend>.9f && maneuver.tow_camera_blend<1);
+    for (unsigned frame=0;frame<120;frame++) tick(&maneuver,(Input){.brake=true});
+    CHECK(maneuver.tow_camera_blend<.001f);
     Game direct=*g;
     direct.tug_lesson=TUG_DOCK_APPROACH;
     direct.position=chapter_waypoint(&direct).position;
@@ -1085,21 +1208,17 @@ static void power_up_cutter(Game *g) {
     tick(g,(Input){.accept=true});
     CHECK(g->station_page==STATION_OPS && shop_quote(g).action==SHOP_POWERUP);
     tick(g,(Input){.accept=true});
-    CHECK(g->stage==POWERUP && g->cinematic.id==SCENE_POWERUP && g->engine_cue==ENGINE_QUIET);
+    CHECK(g->stage==POWERUP && g->cinematic.id==SCENE_POWERUP);
     Game skipped=*g;
     tick(&skipped,(Input){.back=true});
-    CHECK(skipped.stage==FREE_FLIGHT && skipped.chapter_jobs==CHAPTER_BOUNTY && skipped.cells==0 && skipped.engine_cue==ENGINE_QUIET);
+    CHECK(skipped.stage==FREE_FLIGHT && skipped.chapter_jobs==CHAPTER_BOUNTY && skipped.cells==0);
 
-    unsigned sounds=0;
     unsigned startup_frames=0;
     for (;startup_frames<60*9 && g->cinematic.id!=SCENE_NONE;startup_frames++) {
         tick(g,(Input){0});
-        if (g->engine_cue==ENGINE_START) {
-            sounds++;
-            CHECK(g->cinematic.cue==1 && g->stage==POWERUP && g->cells==1);
-        }
+        if (g->cinematic.id!=SCENE_NONE) CHECK(g->stage==POWERUP && g->cells==1);
     }
-    CHECK(sounds==1 && g->cinematic.id==SCENE_NONE);
+    CHECK(g->cinematic.id==SCENE_NONE);
     CHECK(startup_frames>=60*7 && g->stage==FREE_FLIGHT && g->chapter_jobs==CHAPTER_BOUNTY && g->cells==0);
 }
 
@@ -1204,6 +1323,65 @@ static void fly_chapter_job_route(Game *g,MapSite site) {
     finish_auto_travel(g);
 }
 
+static void fly_tow_contract(Game *g,unsigned listing) {
+    int credits=g->credits;
+    MiningShip boarded=g->mining.ship;
+    unsigned plate=cargo_material_count(g,boarded,REFINED_FIRST);
+    bool freight=listing==TOW_FREIGHT_RUN;
+    game_open_tow_board(g);
+    CHECK(g->tow_board && g->screen==BERTH);
+    if (listing==1) tick(g,(Input){.down=true});
+    CHECK(tow_listing(g)==listing);
+    tick(g,(Input){.accept=true});
+    CHECK(g->tow_contract==listing+1 && g->stage==TUG && !checkpoint_can_save(g));
+    if (freight) CHECK(cargo_material_count(g,boarded,REFINED_FIRST)==plate-REFINE_OUTPUT);
+    bool latched=false,released=false;
+    Vec detached={0};
+    unsigned gates=0;
+    for (unsigned frame=0;frame<60*440 && g->stage==TUG;frame++) {
+        Waypoint waypoint=chapter_waypoint(g);
+        float distance=length(sub(waypoint.position,g->position));
+        TugLesson leg=g->tug_lesson;
+        Input input=waypoint.label ? steer(g,waypoint.position) : (Input){0};
+        input.up=g->throttle<.99f && waypoint.label;
+        if (leg==TUG_BRAKE || leg==TUG_DOCK_APPROACH) {
+            bool inside=distance<waypoint.radius;
+            input.brake=inside;
+            input.up=!inside && g->throttle<(distance<waypoint.radius+85 ? .2f : .8f);
+            input.down=!inside && distance<waypoint.radius+85 && g->throttle>.2f;
+            input.accept=leg==TUG_DOCK_APPROACH && inside && g->speed<=waypoint.speed_limit;
+        } else if (leg==TUG_LATCH) input=(Input){.accept=true};
+        else if (leg==TUG_GATE_ENTRY) {
+            if (g->vector_assist) input=(Input){0};
+            else if (g->vector_selection==VECTOR_WAYPOINT) input=(Input){.cruise=true};
+            else if (flight_target_candidate(g).selection==VECTOR_WAYPOINT) input=(Input){.accept=true};
+            else {
+                input.brake=hypotf(input.x,input.y)>.6f;
+                input.up=!input.brake && input.up;
+            }
+        } else if (leg==TUG_IN_LANE) input=(Input){0};
+        tick(g,input);
+        if (leg==TUG_GATE_ENTRY && g->tug_lesson==TUG_IN_LANE) {
+            CHECK(freight && g->gate_transit.entrance==(gates==0 ? 2*SALVAGE_LANE+1 : 2*CARGO_LANE+1));
+            gates++;
+        }
+        if (g->tug_lesson==TUG_SECURED) latched=true;
+        if (leg==TUG_DOCK_APPROACH && g->tug_lesson==TUG_DOCK_CLEAR) {
+            CHECK(input.accept && g->throttle==0);
+            detached=g->barge;
+            released=true;
+        }
+        if (released && g->stage==TUG) CHECK(length(sub(g->barge,detached))==0);
+    }
+    CHECK(latched && released && g->stage==FREE_FLIGHT && g->screen==BERTH && !g->tow_contract);
+    CHECK(gates==(freight ? 2u : 0u));
+    CHECK(g->docked_at==(freight ? MAP_BREAKWATER : MAP_MINING_STATION) && g->mining.ship==boarded);
+    CHECK(g->credits==credits+tow_offers[listing].payout);
+    CHECK(cargo_material_count(g,boarded,REFINED_FIRST)==plate-(freight ? REFINE_OUTPUT : 0));
+    tick(g,(Input){0});
+    CHECK(g->credits==credits+tow_offers[listing].payout);
+}
+
 static void test_chapter_jobs(Game g) {
     Checkpoint slot;
     CHECK(checkpoint_create(&slot,&g,".",2));
@@ -1261,13 +1439,33 @@ static void test_chapter_jobs(Game g) {
     CHECK(g.chapter_jobs==CHAPTER_REFINING && g.mining.status==CONTRACT_PAID &&
           cargo_material_count(&g,PROSPECTOR_SHIP,0)==REFINE_INPUT);
     CHECK(cargo_reserved(&g,0) && commodity_limit(&g,0,false)==0);
-    CHECK(refinery_process(&g,0,1) && g.chapter_jobs==CHAPTER_CUTTER_RETURN);
+    CHECK(refinery_process(&g,0,1) && g.chapter_jobs==CHAPTER_TOWING);
     CHECK(cargo_reserved(&g,REFINED_FIRST));
     CHECK(checkpoint_save_slot(&slot,&g,".",2));
     game_new(&g);
-    CHECK(checkpoint_load_slot(&slot,&g,".",2) && g.chapter_jobs==CHAPTER_CUTTER_RETURN &&
+    CHECK(checkpoint_load_slot(&slot,&g,".",2) && g.chapter_jobs==CHAPTER_TOWING &&
           cargo_material_count(&g,PROSPECTOR_SHIP,REFINED_FIRST)==REFINE_OUTPUT);
-    fly_chapter_job_route(&g,MAP_BREAKWATER);
+    Game interrupted=g;
+    game_open_tow_board(&interrupted);
+    tick(&interrupted,(Input){.accept=true});
+    CHECK(chapter_freight_tow(&interrupted) &&
+          cargo_material_count(&interrupted,PROSPECTOR_SHIP,REFINED_FIRST)==0);
+    CHECK(checkpoint_update(&slot,&interrupted,"."));
+    game_new(&interrupted);
+    CHECK(checkpoint_load_slot(&slot,&interrupted,".",2) && interrupted.chapter_jobs==CHAPTER_TOWING &&
+          !interrupted.tow_contract && cargo_material_count(&interrupted,PROSPECTOR_SHIP,REFINED_FIRST)==REFINE_OUTPUT);
+    Game optional=g;
+    optional.chapter_jobs=CHAPTER_JOBS_NONE;
+    for (unsigned listing=0;listing<TOW_LISTINGS;listing++) {
+        Game job=optional;
+        fly_tow_contract(&job,listing);
+        CHECK(job.chapter_jobs==CHAPTER_JOBS_NONE);
+    }
+    fly_tow_contract(&g,TOW_FREIGHT_RUN);
+    CHECK(g.chapter_jobs==CHAPTER_PLATES_DELIVERED && !g.route.plotted && g.docked_at==MAP_BREAKWATER);
+    CHECK(checkpoint_save_slot(&slot,&g,".",2));
+    int tow_credits=g.credits;
+    CHECK(checkpoint_load_slot(&slot,&g,".",2) && g.chapter_jobs==CHAPTER_PLATES_DELIVERED && g.credits==tow_credits);
     CHECK(chapter_check_ride_ready(&g) && g.mining.ship==PROSPECTOR_SHIP);
     tick(&g,(Input){.accept=true});
     CHECK(g.cinematic.id==SCENE_LAUNCH && g.stage==BEACON && g.chapter_jobs==CHAPTER_CHECK_RIDE &&
@@ -1344,15 +1542,15 @@ static void test_title(void) {
     CHECK(menu.page==TITLE_NEW_SLOT && menu.slot==1);
     CHECK(title_step(&menu,(Input){.up=true},&g,&state));
     CHECK(title_step(&menu,(Input){.accept=true},&g,&state));
-    CHECK(menu.active && menu.notice && checkpoint_info(".",0).stage==FILED);
+    CHECK(menu.active && !menu.play_intro && menu.notice && checkpoint_info(".",0).stage==FILED);
     CHECK(title_step(&menu,(Input){.down=true},&g,&state));
     CHECK(title_step(&menu,(Input){.accept=true},&g,&state));
-    CHECK(!menu.active && state.slot==1 && state.generation==1 && g.credits==90);
+    CHECK(!menu.active && menu.play_intro && state.slot==1 && state.generation==1 && g.credits==90);
     CHECK(checkpoint_info(".",1).stage==TUG && g.invert_y);
     title_open(&menu,false);
     choose_title(&menu,&g,&state,TITLE_CONTINUE);
     CHECK(title_step(&menu,(Input){.accept=true},&g,&state));
-    CHECK(!menu.active && g.stage==TUG && g.invert_y);
+    CHECK(!menu.active && !menu.play_intro && g.stage==TUG && g.invert_y);
     fly_tug_opening(&g);
     CHECK(checkpoint_update(&state,&g,"."));
     CHECK(checkpoint_info(".",1).stage==COLLECT && state.generation==2);
@@ -1497,14 +1695,13 @@ int main(void) {
     CHECK(g.stage==BEACON && g.route_leg==0 && g.energy==100);
     Game boosted=g;
     tick(&boosted,(Input){.faster=true,.brake=true});
-    CHECK(boosted.engine_cue==ENGINE_QUIET && !boosted.first_boost_fired);
+    CHECK(!boosted.boosting && boosted.energy==100);
     tick(&boosted,(Input){.faster=true});
-    CHECK(boosted.engine_cue==ENGINE_BOOST && boosted.first_boost_fired && boosted.energy<100);
-    tick(&boosted,(Input){.faster=true});
-    CHECK(boosted.engine_cue==ENGINE_QUIET);
+    CHECK(boosted.boosting && boosted.energy<100);
     tick(&boosted,(Input){0});
+    CHECK(!boosted.boosting);
     tick(&boosted,(Input){.faster=true});
-    CHECK(boosted.engine_cue==ENGINE_QUIET);
+    CHECK(boosted.boosting);
     Game pier_only=g;
     pier_only.position=pier_only.beacon;
     tick(&pier_only,(Input){0});
@@ -1662,6 +1859,7 @@ int main(void) {
                             .damage=full_shield+5,.speed=760,.remaining=600,.range=600};
     tick(&defense,(Input){0});
     CHECK(raider->shield==0 && raider->hull==full_hull-5 && raider->shield_offline>0);
+    CHECK(raider->shield_ripple.remaining==SHIELD_RIPPLE_SECONDS);
     tick(&defense,(Input){0});
     CHECK(raider->shield==0 && raider->batteries==1);
     defense.stage=DEFEND;
@@ -1736,7 +1934,20 @@ int main(void) {
     for (int i=0;i<60*4;i++) tick(&early_dock,(Input){0});
     CHECK(early_dock.handoff==SCENE_DOCK && early_dock.radio.id==RADIO_RECOVERY &&
           early_dock.cinematic.id==SCENE_NONE && early_dock.screen==FLIGHT);
-    for (int i=0;i<60*65 && early_dock.cinematic.id==SCENE_NONE;i++) tick(&early_dock,(Input){0});
+    CHECK(docking_waiting_for_clearance(&early_dock) && early_dock.handoff_time==3 && docking_progress(&early_dock)==0);
+    Game cancelled_dock=early_dock;
+    tick(&cancelled_dock,(Input){.back=true});
+    CHECK(!docking_pending(&cancelled_dock) && cancelled_dock.stage==RETURN &&
+          cancelled_dock.route_leg==CHAPTER_DOCK_LEG && cancelled_dock.radio.id==RADIO_RECOVERY);
+    tick(&cancelled_dock,(Input){.accept=true});
+    CHECK(docking_waiting_for_clearance(&cancelled_dock));
+    cancelled_dock.position=add(cancelled_dock.station,vec(180,0,1000));
+    tick(&cancelled_dock,(Input){0});
+    CHECK(!docking_pending(&cancelled_dock) && cancelled_dock.radio.id==RADIO_RECOVERY);
+    for (int i=0;i<60*65 && docking_waiting_for_clearance(&early_dock);i++) tick(&early_dock,(Input){0});
+    CHECK(early_dock.handoff==SCENE_DOCK && early_dock.cinematic.id==SCENE_NONE &&
+          early_dock.radio.id!=RADIO_RECOVERY && early_dock.handoff_time>2.9f);
+    for (int i=0;i<60*4 && early_dock.cinematic.id==SCENE_NONE;i++) tick(&early_dock,(Input){0});
     CHECK(early_dock.cinematic.id==SCENE_DOCK && early_dock.radio.id==RADIO_NONE);
     fly_route_leg(&g);
     CHECK(g.radio.id==RADIO_RETURN && g.radio.next==RADIO_NONE);

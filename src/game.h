@@ -30,7 +30,6 @@ enum {
     MISSION_HANDOFF_BEACON=1u<<3, MISSION_PIER_BUOY=1u<<4, MISSION_RELAY=1u<<5,
     MISSION_PLOVER=1u<<6, MISSION_RECORDER=1u<<7, MISSION_JUMP_COURIER=1u<<8
 };
-typedef enum { ENGINE_QUIET, ENGINE_START, ENGINE_BOOST } EngineCue;
 typedef enum {
     TUG_STEER, TUG_THROTTLE, TUG_BRAKE, TUG_LATCH, TUG_SECURED,
     TUG_DEPART, TUG_SERVICE_LANE, TUG_GATE_ENTRY, TUG_IN_LANE,
@@ -62,7 +61,15 @@ typedef struct {
 } TravelRoute;
 typedef enum { CONTRACT_NONE, CONTRACT_ACTIVE, CONTRACT_REPORT, CONTRACT_PAID } ContractStatus;
 typedef enum { CHAPTER_JOBS_NONE, CHAPTER_BOUNTY, CHAPTER_MINING, CHAPTER_REFINING,
-               CHAPTER_CUTTER_RETURN, CHAPTER_CHECK_RIDE } ChapterJobs;
+               CHAPTER_CUTTER_RETURN, CHAPTER_CHECK_RIDE, CHAPTER_TOWING, CHAPTER_PLATES_DELIVERED } ChapterJobs;
+typedef enum { POD_RIVET, POD_HALO, POD_THREAD } FreightPod;
+enum { TOW_LISTINGS=2, TOW_FREIGHT_RUN=TOW_LISTINGS, TOW_OFFER_COUNT, TRAILER_SOCKETS=3 };
+typedef struct {
+    const char *name, *manifest, *handoff;
+    FreightPod pods[TRAILER_SOCKETS];
+    int payout, side;
+} TowOffer;
+extern const TowOffer tow_offers[TOW_OFFER_COUNT];
 typedef enum { TRACK_AUTO, TRACK_CHAPTER, TRACK_BOUNTY, TRACK_MINING, TRACK_KILN } MissionTrack;
 typedef enum { CONTRACT_BOUNTY } ContractType;
 typedef struct {
@@ -106,7 +113,15 @@ typedef struct {
 } MiningState;
 typedef enum { VECTOR_NONE, VECTOR_WAYPOINT, VECTOR_HOSTILE, VECTOR_FRIENDLY, VECTOR_STATION,
                VECTOR_GATE, VECTOR_ROUTE, VECTOR_TRAFFIC } VectorSelection;
-typedef enum { TRAFFIC_FREIGHT, TRAFFIC_ORE, TRAFFIC_TENDER, TRAFFIC_COUNT } TrafficId;
+typedef enum { TRAFFIC_FREIGHT, TRAFFIC_ORE, TRAFFIC_TENDER, TRAFFIC_SCHEDULE_COUNT } TrafficId;
+enum {
+#ifdef BRINK_TRAFFIC_STRESS
+    TRAFFIC_STRESS_MAX=64,
+    TRAFFIC_COUNT=TRAFFIC_SCHEDULE_COUNT+TRAFFIC_STRESS_MAX
+#else
+    TRAFFIC_COUNT=TRAFFIC_SCHEDULE_COUNT
+#endif
+};
 typedef struct {
     Vec position,velocity;
     MapSite destination;
@@ -114,7 +129,7 @@ typedef struct {
     bool underway,radio_sent;
 } TrafficShip;
 typedef struct { VectorSelection selection; int id; Vec position; } TargetCandidate;
-typedef struct { Vec start,end; bool active; } MiningBeam;
+typedef struct { Vec start,end; bool active,vein_contact; } MiningBeam;
 typedef struct { Vec point, velocity; const char *label; float radius, speed_limit; } VectorContact;
 typedef enum { SELECT_IDLE, SELECT_TAP, SELECT_HOLD } SelectAction;
 typedef struct { float seconds; bool armed; } SelectGesture;
@@ -175,8 +190,11 @@ typedef struct {
     unsigned grade;
     float shield_recovery, shield_rebuild;
 } Item;
+#define SHIELD_RIPPLE_SECONDS .36f
+typedef struct { Vec local_hit; float remaining; } ShieldRipple;
 typedef struct {
     Vec position,velocity,encounter_anchor,break_heading,escape_heading;
+    ShieldRipple shield_ripple;
     const EnemyBehavior *behavior;
     float yaw,pitch,bank,speed,hull,timer,shot,missile_cooldown,boost_energy;
     float max_hull, shield, weapon_charge, shield_offline, hit_timer, supply_cooldown;
@@ -196,8 +214,10 @@ typedef struct {
     Screen screen;
     Stage stage;
     TugLesson tug_lesson;
-    Vec tow_direction;
-    float tug_time, courier_time;
+    Attitude tow_attitude;
+    float tug_time, courier_time, tow_camera_blend;
+    unsigned tow_contract, tow_cursor, tow_gate_leg;
+    bool tow_board;
     bool tug_gate_final;
     CruiseTransit gate_transit;
     TravelRoute route;
@@ -209,6 +229,9 @@ typedef struct {
     unsigned contract_id, contract_cursor, board_taken, world_seconds;
     float clock_fraction;
     TrafficShip traffic[TRAFFIC_COUNT];
+#ifdef BRINK_TRAFFIC_STRESS
+    unsigned stress_traffic_count;
+#endif
     unsigned selected_traffic;
     ContractStatus contract_status, kiln_delivery;
     ChapterJobs chapter_jobs;
@@ -216,8 +239,7 @@ typedef struct {
     bool system_map,bounty_started;
     unsigned selected_gate;
     bool gate_on_final, courier_sighted;
-    EngineCue engine_cue;
-    bool first_boost_fired, boosting;
+    bool boosting;
     bool pier_cruise_taught;
     bool plover_scene_seen;
     VectorSelection vector_selection;
@@ -238,6 +260,7 @@ typedef struct {
     int kite_lock_target;
     Bolt bolts[BOLT_COUNT];
     ImpactFlash impact_flashes[IMPACT_FLASH_COUNT];
+    ShieldRipple shield_ripple;
     MiningBeam mining_beams[GUN_COUNT];
     Enemy enemies[ENEMY_COUNT];
     ItemId loadout[SLOT_COUNT];
@@ -311,6 +334,8 @@ bool dock_approach_point(const Game *game,Vec *point);
 float tug_relative_speed(const Game *game);
 unsigned mission_objects(const Game *game);
 bool tug_gate_aligned(const Game *game);
+bool chapter_freight_tow(const Game *game);
+unsigned tug_gate(const Game *game);
 bool gate_courier_visible(const Game *game,Vec *position);
 Vec cruise_gate_position(unsigned gate);
 Vec cruise_gate_exit_position(unsigned entrance);
@@ -338,6 +363,7 @@ float route_distance(const Game *game);
 float route_eta(const Game *game);
 bool game_map_input(Game *game,Input input);
 bool auto_travel_available(const Game *game);
+bool auto_travel_resume_available(const Game *game);
 bool flight_threats_remain(const Game *game);
 void game_open_supplies(Game *game);
 void station_open(Game *game,StationPage page);
@@ -346,6 +372,9 @@ bool clear_plover_approach(const Game *game,VectorContact *contact,float acceler
 bool waypoint_action_ready(const Game *game);
 bool pier_cruise_lesson(const Game *game);
 const char *handoff_status(const Game *game);
+bool docking_pending(const Game *game);
+bool docking_waiting_for_clearance(const Game *game);
+float docking_progress(const Game *game);
 void vector_cancel(Game *game);
 SelectAction select_gesture(SelectGesture *gesture, bool enabled, bool pressed, bool held, float dt);
 Vec aim_direction(const Game *game);
@@ -358,6 +387,8 @@ float ship_model_scale(const Game *game);
 WeaponAim weapon_aim(const Game *game);
 Vec aim_reference(const Game *game);
 Vec flight_camera_origin(const Game *game);
+Attitude flight_camera_attitude(const Game *game);
+float flight_camera_aim_y(const Game *game);
 bool weapons_lead(const Game *game, int enemy, Vec *point);
 ItemId mounted_gun(const Game *game, int mount);
 unsigned hardpoint_class(int mount);
@@ -371,6 +402,10 @@ float ship_boost_speed(float speed);
 void flight_maneuver(Game *game, Input input, float dt);
 void game_new(Game *game);
 void game_begin_tug(Game *game);
+bool tow_board_available(const Game *game);
+void game_open_tow_board(Game *game);
+unsigned tow_listing(const Game *game);
+Vec tow_offer_destination(unsigned listing);
 void game_step(Game *game, Input input, float dt);
 const char *dealer_label(int row);
 StationStock station_stock(StationPage page);

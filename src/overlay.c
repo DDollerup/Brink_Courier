@@ -120,12 +120,18 @@ static void options_input(Overlay *overlay,Input in,Game *g,TitleMenu *menu,Chec
         }
         refresh(overlay,menu);
         overlay->page=page;
+        overlay->setting=0;
         overlay->slot=checkpoint->slot;
         overlay->confirm=0;
         return;
     }
     if (overlay->page==OVERLAY_SETTINGS) {
-        if (in.accept) {
+        overlay->setting=step_row(overlay->setting,LEVELS+1,in);
+        if (in.accept && overlay->setting) {
+            menu->notice=NULL;
+            title_adjust(menu,overlay->setting);
+            overlay->notice=menu->notice;
+        } else if (in.accept) {
             g->invert_y=!g->invert_y;
             menu->notice=NULL;
             title_set_pitch(menu,g->invert_y);
@@ -360,6 +366,10 @@ void overlay_visit_station(Overlay *overlay,Game *g,StationVisit visit) {
     switch (visit) {
         case STATION_VISIT_CONTRACTS:
             if (g->docked_at==MAP_KILN) { overlay->service=DOCK_KILN_DELIVERY; break; }
+            if (g->chapter_jobs==CHAPTER_TOWING && tow_board_available(g)) {
+                game_open_tow_board(g);
+                break;
+            }
             station_open(g,cinder ? STATION_MINING : STATION_CONTRACTS);
             if (cinder) g->mining.tab=MINING_CONTRACTS;
             break;

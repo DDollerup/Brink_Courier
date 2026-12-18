@@ -426,7 +426,8 @@ bool cargo_can_trade(const Game *g) {
 
 bool cargo_reserved(const Game *g,unsigned ore) {
     if (g->chapter_jobs==CHAPTER_REFINING && ore==refining_recipes[0].ore) return true;
-    if (g->chapter_jobs==CHAPTER_CUTTER_RETURN && ore==REFINED_FIRST) return true;
+    if ((g->chapter_jobs==CHAPTER_CUTTER_RETURN || g->chapter_jobs==CHAPTER_TOWING) && ore==REFINED_FIRST)
+        return true;
     return ore==g->mining.rock &&
            (g->mining.status==CONTRACT_ACTIVE || g->mining.status==CONTRACT_REPORT);
 }
@@ -482,14 +483,14 @@ bool refinery_process(Game *g,unsigned recipe,unsigned batches) {
     cargo_change(g,g->mining.ship,refining_recipes[recipe].ore,-REFINE_INPUT*(int)batches,CARGO_SLOTS);
     cargo_change(g,g->mining.ship,REFINED_FIRST+recipe,REFINE_OUTPUT*(int)batches,CARGO_SLOTS);
     if (g->chapter_jobs==CHAPTER_REFINING && recipe==0) {
-        g->chapter_jobs=CHAPTER_CUTTER_RETURN;
-        if (plot_travel_route(g,MAP_BREAKWATER)) g->map_cursor=MAP_BREAKWATER;
-        radio_begin(&g->radio,RADIO_CHAPTER_CUTTER);
+        g->chapter_jobs=CHAPTER_TOWING;
+        clear_travel_route(g);
+        radio_begin(&g->radio,RADIO_CHAPTER_TOW);
     }
     return true;
 }
 
-bool chapter_fit_plate(Game *g) {
+bool chapter_take_plates(Game *g) {
     unsigned available=0;
     for (MiningShip ship=COURIER_SHIP;ship<MINING_SHIP_COUNT;ship++)
         available+=cargo_material_count(g,ship,REFINED_FIRST);

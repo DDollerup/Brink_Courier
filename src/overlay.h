@@ -33,6 +33,7 @@ typedef struct {
     Vec pin_focus,pin_position;
     OverlayTab tab;
     OverlayPage page;
+    unsigned setting;
     unsigned rows[OVERLAY_TABS],slot,confirm;
     MiningShip cargo_destination,service_ship,bench_ship;
     unsigned cargo_quantity,cargo_repeat,cargo_slot;

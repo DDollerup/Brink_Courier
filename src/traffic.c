@@ -10,14 +10,18 @@ typedef struct {
     unsigned phase,dwell_home,dwell_away;
 } TrafficSchedule;
 
-static const TrafficSchedule schedules[TRAFFIC_COUNT]={
+static const TrafficSchedule schedules[TRAFFIC_SCHEDULE_COUNT]={
     [TRAFFIC_FREIGHT]={"Keel Two","Line freighter",MAP_BREAKWATER,MAP_CARGO,17,29,44},
     [TRAFFIC_ORE]={"Kiln Six","Ore shuttle",MAP_MINING_STATION,MAP_QUARRY,43,32,55},
     [TRAFFIC_TENDER]={"Mooring Three","Dock tender",MAP_BREAKWATER,MAP_CARGO,185,53,35},
 };
 
-const char *traffic_callsign(unsigned id) { return schedules[id].callsign; }
-const char *traffic_role(unsigned id) { return schedules[id].role; }
+const char *traffic_callsign(unsigned id) {
+    return id<TRAFFIC_SCHEDULE_COUNT ? schedules[id].callsign : "Civilian traffic";
+}
+const char *traffic_role(unsigned id) {
+    return schedules[id%TRAFFIC_SCHEDULE_COUNT].role;
+}
 
 static float ease(float t) {
     t=clamp(t,0,1);
@@ -136,25 +140,46 @@ static void sample_ship(Game *g,unsigned id,float dt) {
 
 void traffic_step(Game *g,float dt) {
     if (g->stage!=FREE_FLIGHT || g->screen!=FLIGHT) return;
-    for (unsigned id=0;id<TRAFFIC_COUNT;id++) sample_ship(g,id,dt);
+    for (unsigned id=0;id<TRAFFIC_SCHEDULE_COUNT;id++) sample_ship(g,id,dt);
     if (g->vector_selection==VECTOR_TRAFFIC && !traffic_nearby(g,g->selected_traffic,TRAFFIC_CONTACT_RANGE)) {
         g->vector_selection=VECTOR_NONE;
         g->vector_assist=false;
     }
 }
 
+#ifdef BRINK_TRAFFIC_STRESS
+void traffic_stress_step(Game *g,Vec center,unsigned count,float seconds,float dt) {
+    g->stress_traffic_count=count<TRAFFIC_STRESS_MAX ? count : TRAFFIC_STRESS_MAX;
+    // Interleave depth bands so every density includes close and distant ships.
+    for (unsigned i=0;i<g->stress_traffic_count;i++) {
+        unsigned lane=i/8, band=i%8;
+        float speed=lane%2 ? -110.f : 110.f;
+        Vec velocity=vec(speed,0,0);
+        Vec point=add(center,vec(((int)lane-4)*250.f+seconds*speed,
+                                ((int)(lane%4)-1)*160.f+180.f,
+                                -700.f-band*1050.f-(lane/4)*340.f));
+        TrafficShip *ship=&g->traffic[TRAFFIC_SCHEDULE_COUNT+i];
+        traffic_yield(g,ship,point,velocity,1,dt);
+        ship->underway=true;
+        ship->destination=g->route.destination;
+        ship->yaw=speed>0 ? 1.5707963f : -1.5707963f;
+        ship->pitch=0;
+    }
+}
+#endif
+
 bool traffic_nearby(const Game *g,unsigned id,float range) {
-    if (g->stage!=FREE_FLIGHT || id>=TRAFFIC_COUNT || !g->traffic[id].underway) return false;
+    if (g->stage!=FREE_FLIGHT || id>=traffic_count(g) || !g->traffic[id].underway) return false;
     Vec offset=sub(g->traffic[id].position,g->position);
     return dot(offset,offset)<range*range;
 }
 
 const char *traffic_radio(Game *g) {
-    static const char *const inbound[TRAFFIC_COUNT]={
+    static const char *const inbound[TRAFFIC_SCHEDULE_COUNT]={
         [TRAFFIC_FREIGHT]="Keel Two to Breakwater. Coming in with a full load.",
         [TRAFFIC_ORE]="Cinder, Kiln Six. Bringing in a load of ore.",
     };
-    for (unsigned id=0;id<TRAFFIC_COUNT;id++) {
+    for (unsigned id=0;id<TRAFFIC_SCHEDULE_COUNT;id++) {
         TrafficShip *ship=&g->traffic[id];
         if (!inbound[id] || ship->destination!=schedules[id].home || ship->radio_sent ||
             !traffic_nearby(g,id,3000)) continue;

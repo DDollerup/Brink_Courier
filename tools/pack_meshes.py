@@ -12,6 +12,8 @@ MESHES = ("cutter", "raider", "barge", "station", "cache", "beacon",
 MINING_MESHES = ("cinder_works", "lark_prospector", "mule_excavator", "survey_laser", "deep_cut_laser")
 TRAFFIC_MESHES = ("line_freighter", "ore_shuttle", "dock_tender")
 MESHES += MINING_MESHES + ("shipyard_bay",) + TRAFFIC_MESHES + ("bellwether_array", "kiln_depot")
+FREIGHT_MESHES = ("yard_lorry", "freight_trailer", "pod_rivet", "pod_halcyon", "pod_thread")
+MESHES += FREIGHT_MESHES
 
 
 def material_colors(path):
@@ -72,7 +74,7 @@ def mesh(name):
     folder = MODELS / "mining" if name in MINING_MESHES else MODELS
     colors = material_colors(folder / f"{name}.mtl")
     vertices, faces, body = [], [], []
-    compact = name in MINING_MESHES + TRAFFIC_MESHES or name in ("station", "station_core", "barge", "cruise_gate", "jump_gate", "shipyard_bay")
+    compact = name in MINING_MESHES + TRAFFIC_MESHES + FREIGHT_MESHES or name in ("station", "station_core", "barge", "cruise_gate", "jump_gate", "shipyard_bay")
     for line in (folder / f"{name}.obj").read_text().splitlines():
         fields = line.split()
         if not fields:
@@ -81,7 +83,11 @@ def mesh(name):
             faces.extend(compact_box(vertices, body))
             body = []
         elif fields[0] == "v":
-            vertices.append(point_in_game_axes(fields[1:4]))
+            point = point_in_game_axes(fields[1:4])
+            # CAD tessellation can put coplanar box points a few ulps off the face.
+            if name in FREIGHT_MESHES:
+                point = tuple(round(axis, 6) for axis in point)
+            vertices.append(point)
         elif fields[0] == "usemtl":
             color = colors[fields[1]]
         elif fields[0] == "f":

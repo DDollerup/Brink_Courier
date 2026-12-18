@@ -96,6 +96,14 @@ The Shipyard quotes an exchange against the boarded ship. Compatible equipment c
 
 ## Beyond the slice
 
+### Lorrying
+
+Lorrying is a cargo-hauling profession alongside mining. Take a freight job, match speed with a loaded barge, latch on, and deliver it to the destination handoff. The load stays outside the ship. Its mass and clearance affect braking, turns, and gate approaches. Start with one local delivery that uses the existing latch, Cruise Gate, and dock handoff.
+
+Use the same towing mechanics and camera for Vale’s opening job and freight contracts. The opening supplies its own route, dialogue, and prompts to teach the same actions the player uses later.
+
+When a tow is attached, ease the camera higher and slightly out to one shoulder so the player can see the tug and its route marker while keeping the load in view. Keep the chosen side stable through a turn, and blend back to the normal chase view after release. Test a tight turn in each direction, a pitch change, a gate approach, and the delivery handoff on the Vita.
+
 Reserve the original male and short-haired female pilot designs for a brother-and-sister twin pair in a later mission. Their names and mission placement are open. [Twin portraits](../art/portraits/README.md#future-mission-twins)
 
 A production build needs detailed collision geometry and physical docking corridors, authored audio and campaign subtitle timing, independent shop inventories across stations, job and reputation data, route transitions, and campaign persistence. Chapter 1 establishes the simulation and controller interactions, while the campaign outline defines when later systems enter play.

@@ -7,12 +7,15 @@
 #include <string.h>
 
 enum { PIXELS=SCENE_WIDTH*SCENE_HEIGHT, MAX_POINTS=8192, MAX_FACES=16384 };
+enum { TRAFFIC_GRID=4, TRAFFIC_CELLS=TRAFFIC_GRID*TRAFFIC_GRID*TRAFFIC_GRID };
+enum { TRAFFIC_LOD_DIAMETER=16, FREIGHTER_LOD_DIAMETER=20 };
 static const float near_plane=8;
 static const char *names[MESH_COUNT]={"cutter","raider","barge","station","cache","beacon",
                                       "pulse","needle","kite","planet","moon","station_core","tug","lighter",
                                       "cruise_gate","jump_gate","cinder_works","lark_prospector","mule_excavator",
                                       "survey_laser","deep_cut_laser","shipyard_bay","line_freighter",
-                                      "ore_shuttle","dock_tender","bellwether_array","kiln_depot"};
+                                      "ore_shuttle","dock_tender","bellwether_array","kiln_depot",
+                                      "yard_lorry","freight_trailer","pod_rivet","pod_halcyon","pod_thread"};
 
 typedef struct { uint16_t index[3]; int8_t normal[3]; uint8_t rgb[3]; } Face;
 typedef struct {
@@ -29,6 +32,7 @@ typedef struct { Vec direction; uint32_t color; } SkyStar;
 
 struct MeshScene {
     Mesh meshes[MESH_COUNT];
+    Mesh traffic_lod[DOCK_TENDER_MESH-LINE_FREIGHTER_MESH+1];
     Vertex *vertices;
     uint32_t *sky;
     uint32_t *sky_cache;
@@ -37,6 +41,8 @@ struct MeshScene {
     Camera cached_camera;
     Lens cached_lens;
     bool sky_cached;
+    uint32_t *port_runs;
+    unsigned port_offset[PORT_FRAMES+1];
     uint32_t color[PIXELS];
     float depth[PIXELS];
 };
@@ -94,6 +100,73 @@ static bool load_mesh(FILE *file, Mesh *mesh, const char *name) {
     return true;
 }
 
+static unsigned traffic_cell(Vec point,Vec low,Vec scale_to_grid) {
+    Vec p=sub(point,low);
+    unsigned x=(unsigned)clamp(p.x*scale_to_grid.x+.5f,0,TRAFFIC_GRID-1);
+    unsigned y=(unsigned)clamp(p.y*scale_to_grid.y+.5f,0,TRAFFIC_GRID-1);
+    unsigned z=(unsigned)clamp(p.z*scale_to_grid.z+.5f,0,TRAFFIC_GRID-1);
+    return x+TRAFFIC_GRID*(y+TRAFFIC_GRID*z);
+}
+
+static void build_traffic_lod(Mesh *lod,const Mesh *source,MeshId id) {
+    Vec half=source->bounds_half;
+    Vec low=sub(source->bounds_center,half);
+    // Sample all three axes independently so a wide, shallow hull keeps its height.
+    float steps=(TRAFFIC_GRID-1)*.5f;
+    Vec scale_to_grid=vec(steps/fmaxf(half.x,.001f),steps/fmaxf(half.y,.001f),
+                          steps/fmaxf(half.z,.001f));
+    Vec sums[TRAFFIC_CELLS]={0};
+    unsigned counts[TRAFFIC_CELLS]={0};
+    uint16_t indices[TRAFFIC_CELLS]={0};
+    for (unsigned i=0;i<source->count;i++) {
+        Vec p=source->points[i];
+        unsigned cell=traffic_cell(p,low,scale_to_grid);
+        sums[cell]=add(sums[cell],p);
+        counts[cell]++;
+    }
+
+    bool ore_shuttle=id==ORE_SHUTTLE_MESH;
+    lod->points=calloc(TRAFFIC_CELLS+(ore_shuttle ? source->count : 0),sizeof(*lod->points));
+    lod->faces=calloc(source->face_count,sizeof(*lod->faces));
+    if (!lod->points || !lod->faces) return;
+    for (unsigned cell=0;cell<TRAFFIC_CELLS;cell++) {
+        if (!counts[cell]) continue;
+        indices[cell]=lod->count++;
+        lod->points[indices[cell]]=scale(sums[cell],1.f/counts[cell]);
+    }
+
+    unsigned cover_start=lod->count;
+    static const uint8_t hopper_cover[]={239,183,106};
+    // Merge geometry from the packed Solid Craft hull. Keep winding and the
+    // source material, dropping collapsed faces and same-facing duplicates.
+    for (unsigned i=0;i<source->face_count;i++) {
+        Face face=source->faces[i];
+        // The narrow Hopper_cover's top and bottom share cluster cells.
+        // Preserve its original corners and lighting in the simplified hull.
+        bool cover=ore_shuttle && !memcmp(face.rgb,hopper_cover,sizeof(hopper_cover));
+        uint16_t corner[3];
+        unsigned first=0;
+        for (unsigned j=0;j<3;j++) {
+            Vec p=source->points[face.index[j]];
+            if (cover) {
+                unsigned vertex=cover_start;
+                while (vertex<lod->count && memcmp(&lod->points[vertex],&p,sizeof(p))) vertex++;
+                if (vertex==lod->count) lod->points[lod->count++]=p;
+                corner[j]=vertex;
+            } else {
+                unsigned cell=traffic_cell(p,low,scale_to_grid);
+                corner[j]=indices[cell];
+            }
+            if (corner[j]<corner[first]) first=j;
+        }
+        if (corner[0]==corner[1] || corner[1]==corner[2] || corner[2]==corner[0]) continue;
+        for (unsigned j=0;j<3;j++) face.index[j]=corner[(first+j)%3];
+        unsigned j=0;
+        while (j<lod->face_count && memcmp(lod->faces[j].index,face.index,sizeof(face.index))) j++;
+        if (j==lod->face_count) lod->faces[lod->face_count++]=face;
+    }
+}
+
 MeshScene *mesh_scene_open(const char *path) {
     FILE *file=fopen(path,"rb");
     if (!file) return NULL;
@@ -106,7 +179,14 @@ MeshScene *mesh_scene_open(const char *path) {
         good=load_mesh(file,&scene->meshes[i],names[i]);
         if (scene->meshes[i].count>largest) largest=scene->meshes[i].count;
     }
-    if (good && fgetc(file)==EOF) scene->vertices=calloc(largest,sizeof(*scene->vertices));
+    if (good && fgetc(file)==EOF) {
+        for (unsigned id=LINE_FREIGHTER_MESH;id<=DOCK_TENDER_MESH;id++) {
+            Mesh *lod=&scene->traffic_lod[id-LINE_FREIGHTER_MESH];
+            build_traffic_lod(lod,&scene->meshes[id],id);
+            if (lod->count>largest) largest=lod->count;
+        }
+        scene->vertices=calloc(largest,sizeof(*scene->vertices));
+    }
     fclose(file);
     if (scene && scene->vertices) return scene;
     mesh_scene_close(scene);
@@ -119,11 +199,55 @@ void mesh_scene_close(MeshScene *scene) {
         free(scene->meshes[i].points);
         free(scene->meshes[i].faces);
     }
+    for (unsigned i=0;i<sizeof(scene->traffic_lod)/sizeof(*scene->traffic_lod);i++) {
+        free(scene->traffic_lod[i].points);
+        free(scene->traffic_lod[i].faces);
+    }
+    free(scene->port_runs);
     free(scene->vertices);
     free(scene->sky);
     free(scene->sky_cache);
     free(scene->stars);
     free(scene);
+}
+
+// The station and sky use the same camera path every time. Each opaque
+// run stores RGB plus a length minus one in the otherwise unused alpha byte.
+bool mesh_load_port_frames(MeshScene *scene,const char *path) {
+    FILE *f=fopen(path,"rb");
+    if (!f) return false;
+    uint32_t header[3];
+    bool ok=fread(header,sizeof(header),1,f)==1 && header[0]==0x314b4344 &&
+            header[1]==PORT_FRAMES && header[2]>0 && header[2]<=4194304;
+    uint32_t *runs=ok ? malloc(header[2]*sizeof(*runs)) : NULL;
+    ok=runs && fread(runs,sizeof(*runs),header[2],f)==header[2] && fgetc(f)==EOF;
+    fclose(f);
+    unsigned offsets[PORT_FRAMES+1]={0},index=0;
+    for (unsigned frame=0;ok && frame<PORT_FRAMES;frame++) {
+        unsigned pixels=0;
+        while (pixels<PIXELS && index<header[2]) pixels+=1+(runs[index++]>>24);
+        ok=pixels==PIXELS;
+        offsets[frame+1]=index;
+    }
+    if (!ok || index!=header[2]) { free(runs); return false; }
+    free(scene->port_runs);
+    scene->port_runs=runs;
+    memcpy(scene->port_offset,offsets,sizeof(offsets));
+    return true;
+}
+
+bool mesh_begin_port_frame(MeshScene *scene,unsigned frame) {
+    if (!scene->port_runs || frame>=PORT_FRAMES) return false;
+    uint32_t *dst=scene->color;
+    for (unsigned i=scene->port_offset[frame];i<scene->port_offset[frame+1];i++) {
+        uint32_t run=scene->port_runs[i],color=run|0xff000000u;
+        unsigned n=(run>>24)+1;
+        do { *dst++=color; } while (--n);
+    }
+    // The approach stops inside the open mouth, ahead of the back wall.
+    // The moving ship and its current fittings still use their own depth pass.
+    memset(scene->depth,0,sizeof(scene->depth));
+    return true;
 }
 
 void mesh_scene_clear(MeshScene *scene) {
@@ -271,6 +395,42 @@ static Projected project_vertex(Vec view, Lens lens) {
     return (Projected){lens.x+view.x*scale,lens.y-view.y*scale,depth};
 }
 
+void mesh_draw_stencil(MeshScene *scene,Camera camera,Lens lens,Vec center,Attitude axes,
+                       float width,float height,const uint32_t rows[5],unsigned columns) {
+    Vec relative=sub(center,camera.origin);
+    float plane=dot(relative,axes.up);
+    if (plane>=0) return;
+    Vec horizontal=scale(axes.right,width*.5f),vertical=scale(axes.forward,height*.5f);
+    float min_x=INFINITY,max_x=-INFINITY,min_y=INFINITY,max_y=-INFINITY;
+    for (int x=-1;x<=1;x+=2) for (int y=-1;y<=1;y+=2) {
+        Vec corner=add(relative,add(scale(horizontal,x),scale(vertical,y)));
+        float depth=dot(corner,camera.forward);
+        if (depth<=near_plane) return;
+        Projected p=project_vertex(vec(dot(corner,camera.right),dot(corner,camera.up),depth),lens);
+        min_x=fminf(min_x,p.x); max_x=fmaxf(max_x,p.x);
+        min_y=fminf(min_y,p.y); max_y=fmaxf(max_y,p.y);
+    }
+    if (max_x-min_x<6 || max_y-min_y<2) return;
+    int left=(int)fmaxf(lens.left,floorf(min_x)),right=(int)fminf(lens.right,ceilf(max_x));
+    int top=(int)fmaxf(lens.top,floorf(min_y)),bottom=(int)fminf(lens.bottom,ceilf(max_y));
+    for (int y=top;y<bottom;y++) {
+        Vec ray_start=add(camera.forward,scale(camera.up,(lens.y-y-.5f)/lens.focal));
+        for (int x=left;x<right;x++) {
+            Vec ray=add(ray_start,scale(camera.right,(x+.5f-lens.x)/lens.focal));
+            float ray_plane=dot(ray,axes.up);
+            if (ray_plane>=0) continue;
+            float depth=plane/ray_plane;
+            unsigned pixel=(unsigned)(y*SCENE_WIDTH+x);
+            if (depth<=near_plane || 1/depth<scene->depth[pixel]) continue;
+            Vec offset=sub(scale(ray,depth),relative);
+            float u=.5f+dot(offset,axes.right)/width;
+            float v=.5f-dot(offset,axes.forward)/height;
+            if (u>=0 && u<1 && v>=0 && v<1 && (rows[(unsigned)(5*v)]&(1u<<(unsigned)(columns*u))))
+                scene->color[pixel]=0xffbcdff0u;
+        }
+    }
+}
+
 static void draw_world_line(MeshScene *scene,Camera camera,Lens lens,Vec head,Vec tail,
                             uint32_t color,bool trail) {
     Vec a=sub(head,camera.origin), b=sub(tail,camera.origin);
@@ -399,13 +559,23 @@ static void triangle(MeshScene *scene,Lens lens,Projected a,Projected b,Projecte
     int x0=pixel_bound(left),x1=pixel_bound(right);
     int y0=pixel_bound(top),y1=pixel_bound(bottom);
     if (x0>=x1 || y0>=y1) return;
-    uint32_t color=shade_face(face,light);
-    float d0=a.z/area,d1=b.z/area,d2=c.z/area;
-    float depth_dx=e0.x*d0+e1.x*d1+e2.x*d2;
-    float depth_dy=e0.y*d0+e1.y*d1+e2.y*d2;
     float w0=evaluate(e0,x0+.5f,y0+.5f),w1=evaluate(e1,x0+.5f,y0+.5f);
     float w2=evaluate(e2,x0+.5f,y0+.5f);
+    bool single_pixel=x1-x0==1 && y1-y0==1;
+    if (single_pixel && (w0<-.001f || w1<-.001f || w2<-.001f)) return;
+    float d0=a.z/area,d1=b.z/area,d2=c.z/area;
     float base_depth=w0*d0+w1*d1+w2*d2;
+    if (single_pixel) {
+        int pixel=y0*SCENE_WIDTH+x0;
+        if (base_depth>scene->depth[pixel]) {
+            scene->depth[pixel]=base_depth;
+            scene->color[pixel]=shade_face(face,light);
+        }
+        return;
+    }
+    uint32_t color=shade_face(face,light);
+    float depth_dx=e0.x*d0+e1.x*d1+e2.x*d2;
+    float depth_dy=e0.y*d0+e1.y*d1+e2.y*d2;
     // Wide triangles benefit from solving edge coverage once per scanline.
     // Short triangles stay on the low-overhead pixel path.
     if (x1-x0>=12 && y1-y0>=2) {
@@ -453,8 +623,9 @@ static void clip_triangle(MeshScene *scene,Lens lens,const Vertex *a,const Verte
 }
 
 Camera flight_camera(const Game *g) {
-    Camera camera={.forward=g->attitude.forward,.right=g->attitude.right,
-                   .up=g->attitude.up};
+    Attitude view=flight_camera_attitude(g);
+    Camera camera={.forward=view.forward,.right=view.right,.up=view.up,
+                   .aim_y=flight_camera_aim_y(g)};
     camera.origin=flight_camera_origin(g);
     return camera;
 }
@@ -515,23 +686,26 @@ static void mesh_draw_fittings(MeshScene *scene,Camera camera,Lens lens,const Ga
 }
 
 void mesh_draw_cutter(MeshScene *scene,Camera camera,Lens lens,const Game *g,float size,Vec aim) {
-    mesh_draw_attitude(scene,CUTTER_MESH,camera,lens,g->position,g->attitude,g->bank,size);
+    mesh_draw_shielded(scene,CUTTER_MESH,camera,lens,g->position,g->attitude,g->bank,size,g->shield_ripple);
     mesh_draw_fittings(scene,camera,lens,g,size,aim);
 }
 
 void mesh_draw_attitude(MeshScene *scene, MeshId id, Camera camera, Lens lens, Vec origin,
                         Attitude axes,float roll,float size) {
-    const Mesh *mesh=&scene->meshes[id];
-    Vec center=camera_axes(camera,sub(origin,camera.origin));
-    float radius=mesh->radius*size;
-    if (center.z+radius<near_plane || center.z-radius>12500) return;
-    float end=center.z+radius;
-    if (lens.x+(center.x-radius)*lens.focal/end>lens.right ||
-        lens.x+(center.x+radius)*lens.focal/end<lens.left ||
-        lens.y-(center.y-radius)*lens.focal/end<lens.top ||
-        lens.y-(center.y+radius)*lens.focal/end>lens.bottom) return;
+    mesh_draw_shielded(scene,id,camera,lens,origin,axes,roll,size,(ShieldRipple){0});
+}
 
-    Attitude body=roll==0 ? axes : bank_attitude(axes,roll);
+static bool mesh_in_view(Lens lens,Vec center,float radius) {
+    if (center.z+radius<near_plane || center.z-radius>12500) return false;
+    float end=center.z+radius;
+    return lens.x+(center.x-radius)*lens.focal/end<=lens.right &&
+           lens.x+(center.x+radius)*lens.focal/end>=lens.left &&
+           lens.y-(center.y-radius)*lens.focal/end>=lens.top &&
+           lens.y-(center.y+radius)*lens.focal/end<=lens.bottom;
+}
+
+static void draw_mesh(MeshScene *scene,const Mesh *mesh,MeshId id,Camera camera,Lens lens,Vec center,
+                      Attitude body,float size,ShieldRipple ripple,bool unclipped_traffic) {
     Vec right=body.right,up=body.up,ahead=body.forward;
     Vec right_view=scale(camera_axes(camera,right),size);
     Vec up_view=scale(camera_axes(camera,up),size);
@@ -548,6 +722,24 @@ void mesh_draw_attitude(MeshScene *scene, MeshId id, Camera camera, Lens lens, V
 
     const Vec light={-.45f,.79f,-.41f};
     Vec local_light=scale(vec(dot(light,right),dot(light,up),dot(light,ahead)),1.0f/127);
+    Vec contact={0};
+    float crest=0, inverse_width=0, fade=0;
+    if (ripple.remaining>0) {
+        contact=scale(ripple.local_hit,1/size);
+        float nearest=INFINITY;
+        // The collision proxy can sit outside the hull. Start the ring at the nearest hull distance.
+        for (unsigned i=0;i<mesh->count;i++) {
+            Vec delta=sub(mesh->points[i],contact);
+            nearest=fminf(nearest,dot(delta,delta));
+        }
+        float life=clamp(ripple.remaining/SHIELD_RIPPLE_SECONDS,0,1);
+        crest=sqrtf(nearest)+mesh->radius*1.9f*(1-life);
+        // A thin band can disappear between pixels on distant hulls.
+        float diameter=2*mesh->radius*size*lens.focal/fmaxf(center.z,near_plane);
+        float small=clamp((24-diameter)/12,0,1);
+        inverse_width=1/(mesh->radius*(.28f+.32f*small));
+        fade=fminf(1,life*(.92f+.55f*small));
+    }
     for (unsigned i=0;i<mesh->count;i++) {
         Vec p=mesh->points[i];
         Vec view={
@@ -557,18 +749,75 @@ void mesh_draw_attitude(MeshScene *scene, MeshId id, Camera camera, Lens lens, V
         };
         Vertex *v=&scene->vertices[i];
         v->view=view;
-        if (view.z>=near_plane) v->screen=project_vertex(view,lens);
+        if (unclipped_traffic || view.z>=near_plane) v->screen=project_vertex(view,lens);
+    }
+    if (unclipped_traffic) {
+        // The entire original hull clears the near plane. The simplified hull
+        // is inside the same sphere because its vertices are averages.
+        for (unsigned i=0;i<mesh->face_count;i++) {
+            const Face *f=&mesh->faces[i];
+            triangle(scene,lens,scene->vertices[f->index[0]].screen,
+                     scene->vertices[f->index[1]].screen,scene->vertices[f->index[2]].screen,
+                     f,local_light);
+        }
+        return;
     }
     for (unsigned i=0;i<mesh->face_count;i++) {
         const Face *f=&mesh->faces[i];
         const Vertex *a=&scene->vertices[f->index[0]], *b=&scene->vertices[f->index[1]];
         const Vertex *c=&scene->vertices[f->index[2]];
         unsigned visible=(a->view.z>=near_plane)+(b->view.z>=near_plane)+(c->view.z>=near_plane);
+        Face tinted;
+        if (visible && fade>0) {
+            Vec midpoint=scale(add(mesh->points[f->index[0]],add(mesh->points[f->index[1]],
+                                                                 mesh->points[f->index[2]])),1.f/3);
+            float band=1-fabsf(length(sub(midpoint,contact))-crest)*inverse_width;
+            if (band>0) {
+                static const uint8_t blue[]={53,172,255};
+                tinted=*f;
+                for (unsigned channel=0;channel<3;channel++)
+                    tinted.rgb[channel]=(uint8_t)(f->rgb[channel]+(blue[channel]-f->rgb[channel])*band*fade);
+                f=&tinted;
+            }
+        }
         if (visible==3)
             triangle(scene,lens,a->screen,b->screen,c->screen,f,local_light);
         else if (visible)
             clip_triangle(scene,lens,a,b,c,f,local_light);
     }
+}
+
+void mesh_draw_shielded(MeshScene *scene,MeshId id,Camera camera,Lens lens,Vec origin,
+                        Attitude axes,float roll,float size,ShieldRipple ripple) {
+    const Mesh *mesh=&scene->meshes[id];
+    Vec center=camera_axes(camera,sub(origin,camera.origin));
+    if (!mesh_in_view(lens,center,mesh->radius*size)) return;
+    Attitude body=roll==0 ? axes : bank_attitude(axes,roll);
+    draw_mesh(scene,mesh,id,camera,lens,center,body,size,ripple,false);
+}
+
+TrafficMeshDetail mesh_draw_traffic(MeshScene *scene,MeshId id,Camera camera,Lens lens,
+                                    const TrafficShip *ship) {
+    const Mesh *mesh=&scene->meshes[id];
+    Vec center=camera_axes(camera,sub(ship->position,camera.origin));
+    if (!mesh_in_view(lens,center,mesh->radius)) return TRAFFIC_MESH_CULLED;
+
+    TrafficMeshDetail detail=TRAFFIC_MESH_FULL;
+    if (id>=LINE_FREIGHTER_MESH && id<=DOCK_TENDER_MESH) {
+        const Mesh *lod=&scene->traffic_lod[id-LINE_FREIGHTER_MESH];
+        // Use the nearest extent of the original hull to keep close passes
+        // and near-plane intersections on the same full-detail path.
+        float nearest=center.z-mesh->radius;
+        unsigned diameter=id==LINE_FREIGHTER_MESH ? FREIGHTER_LOD_DIAMETER : TRAFFIC_LOD_DIAMETER;
+        if (lod->face_count && nearest>=near_plane &&
+            2*mesh->radius*lens.focal<=diameter*nearest) {
+            mesh=lod;
+            detail=TRAFFIC_MESH_SIMPLIFIED;
+        }
+    }
+    bool unclipped=center.z-scene->meshes[id].radius>near_plane+1;
+    draw_mesh(scene,mesh,id,camera,lens,center,attitude_at(ship->yaw,ship->pitch),1,(ShieldRipple){0},unclipped);
+    return detail;
 }
 
 static void world_face(MeshScene *scene,Camera camera,Lens lens,Vec a,Vec b,Vec c,
@@ -604,7 +853,7 @@ void mesh_draw_player(MeshScene *scene,Camera camera,Lens lens,const Game *g,flo
         return;
     }
     MeshId hull=g->mining.ship==DRIFTER_SHIP ? MULE_MESH : LARK_MESH;
-    mesh_draw_attitude(scene,hull,camera,lens,g->position,g->attitude,g->bank,size);
+    mesh_draw_shielded(scene,hull,camera,lens,g->position,g->attitude,g->bank,size,g->shield_ripple);
     mesh_draw_fittings(scene,camera,lens,g,size,aim);
 }
 

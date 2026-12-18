@@ -1,0 +1,27 @@
+# SolidCraft material library
+newmtl Drawbar_chassis
+Kd 0.306 0.380 0.439
+newmtl Port_frame_rail
+Kd 0.192 0.235 0.267
+newmtl Port_safety_strip
+Kd 0.859 0.627 0.306
+newmtl Port_lock_1
+Kd 0.545 0.608 0.616
+newmtl Port_lock_2
+Kd 0.545 0.608 0.616
+newmtl Port_lock_3
+Kd 0.545 0.608 0.616
+newmtl Starboard_frame_rail
+Kd 0.192 0.235 0.267
+newmtl Starboard_safety_strip
+Kd 0.859 0.627 0.306
+newmtl Starboard_lock_1
+Kd 0.545 0.608 0.616
+newmtl Starboard_lock_2
+Kd 0.545 0.608 0.616
+newmtl Starboard_lock_3
+Kd 0.545 0.608 0.616
+newmtl Tongue
+Kd 0.859 0.627 0.306
+newmtl Tail_lamp
+Kd 0.784 0.475 0.298

@@ -11,7 +11,7 @@ static const SceneCue tug[] = {
     {SPEAKER_VALE, "The Cutter. I was picturing my first run in her.", 1, 0},
     {SPEAKER_TAMSIN, "See that cargo barge? Its thrusters are out.", 1, 0},
     {SPEAKER_VALE, "She's still moving.", 1, 0},
-    {SPEAKER_TAMSIN, "Bring us alongside. Match her speed, then latch on.", 1, 0},
+    {SPEAKER_TAMSIN, "The amber diamond is your tow point. Come alongside, match her speed, then latch on.", 1, 0},
 };
 static const SceneCue handoff[] = {
     {SPEAKER_TAMSIN, "That's your last tow signed off. Your Cutter's at Dock 3.", 0, 0},
@@ -26,6 +26,7 @@ static const SceneCue powerup[] = {
 };
 static const SceneCue launch[] = {
     {SPEAKER_TAMSIN, "Log the relays and hit the training drone. Pass, and you can take courier jobs.", 0, 0},
+    {SPEAKER_TAMSIN, "We're staying local today. The violet hex on your chart is the Jump Gate for runs out of the system.", 0, 0},
     {SPEAKER_TAMSIN, "See the buoy off the pier? Start there.", 1, 0},
 };
 static const SceneCue ambush[] = {
@@ -68,7 +69,7 @@ static const RadioCue tow_service[]={
     {SPEAKER_TAMSIN,"Freighter crossing the main lane. Go around it through the service lane."},
 };
 static const RadioCue tow_entry[]={
-    {SPEAKER_TAMSIN,"Straighten up for the Cruise Gate. It'll carry the whole tow to Breakwater."},
+    {SPEAKER_TAMSIN,"Line up on the blue split ring. That's the Cruise Gate. It'll carry the whole tow."},
 };
 static const RadioCue tow_cruise[]={
     {SPEAKER_TAMSIN,"The lane's got you. You'll have control again at the exit."},
@@ -79,7 +80,7 @@ static const RadioCue tow_arrival[]={
 static const RadioCue jump_approach[]={
     {SPEAKER_TAMSIN,"See the courier off your right?"},
     {SPEAKER_VALE,"I see her. Where's she headed?"},
-    {SPEAKER_TAMSIN,"Another system. That's the Jump Gate. Get your courier permit and you can bid on those runs."},
+    {SPEAKER_TAMSIN,"Another system. See that violet hex? That's the Jump Gate. Get your permit and you can bid on those runs."},
     {SPEAKER_VALE,"That's the kind of run I bought the Cutter for."},
 };
 static const RadioCue tow_clear[]={
@@ -102,7 +103,7 @@ static const RadioCue edge[]={
     {SPEAKER_OREL,"Breakwater, did customs send anyone out today?"},
     {SPEAKER_TAMSIN,"No inspection booked for you, Orel. Why?"},
     {SPEAKER_OREL,"A ship asked about one of my pallets. They wouldn't tell me who they were."},
-    {SPEAKER_TAMSIN,"Stay in your lane, Orel. Vale, slow down for the training drone."},
+    {SPEAKER_TAMSIN,"Stay in your lane, Orel. Vale, slow for the drone. The red brackets mark it as a hostile."},
 };
 static const RadioCue recovery[]={
     {SPEAKER_TAMSIN,"Pod secured. Take the return relay home."},
@@ -116,14 +117,14 @@ static const RadioCue recovery[]={
 };
 static const RadioCue returning[]={
     {SPEAKER_TAMSIN,"Return relay logged. You're cleared to dock."},
-    {SPEAKER_TAMSIN,"Select the dock and let Auto Approach bring you in."},
+    {SPEAKER_TAMSIN,"See the white bay marker? Select it and let Auto Approach bring you in."},
     {SPEAKER_TAMSIN,"I found Orel's cargo list. Someone added C-seventeen just before departure."},
     {SPEAKER_VALE,"Who added it?"},
     {SPEAKER_TAMSIN,"Routing Office. No name on the change. Bring me that recording."},
 };
 static const RadioCue ambush_radio[]={
     {SPEAKER_TAMSIN,"Vale, I've marked the Plover. Get over there. Slow down as you get close."},
-    {SPEAKER_TAMSIN,"Patrol won't get there in time. Keep those ships off the Plover."},
+    {SPEAKER_TAMSIN,"Patrol's too far out. Take the raiders with the red brackets. Leave the Plover room to steer."},
 };
 static const RadioCue distress[]={
     {SPEAKER_OREL,"Breakwater! Plover here. Two ships off my bow. They've got guns out."},
@@ -133,20 +134,56 @@ static const RadioCue chapter_bounty[]={
     {SPEAKER_TAMSIN,"You hear how clean she idles? I used to know that sound from two docks away."},
     {SPEAKER_VALE,"I'd like to hear it with the doors open."},
     {SPEAKER_TAMSIN,"Then take Jackdaw off the board. He's been shooting at the yard tugs. Stay on this side of the gates."},
+    {SPEAKER_TAMSIN,"Plot his last sighting from the board. Follow the mint double diamond. It marks your next leg."},
 };
 static const RadioCue chapter_lark[]={
     {SPEAKER_TAMSIN,"There's a Lark at the end of the row. Take it. I need Ferrite from Cinder."},
     {SPEAKER_VALE,"You're giving me a second ship before you've seen me land the first one twice?"},
     {SPEAKER_TAMSIN,"It's getting repossessed Friday. I'd rather have you in it. The laser's fitted."},
+    {SPEAKER_TAMSIN,"Take the gates to Cinder. If you fly in by hand, the white bay marks their dock."},
 };
 static const RadioCue chapter_refine[]={
     {SPEAKER_VALE,"The Ferrite's in. I kept enough back like you asked."},
     {SPEAKER_TAMSIN,"Run it through the refinery there. Ask for plate. Raw ore won't sit flat behind that panel."},
 };
-static const RadioCue chapter_cutter[]={
-    {SPEAKER_TAMSIN,"Bring the plate back. I've got a bracket ready if the holes line up."},
-    {SPEAKER_VALE,"And if the holes don't line up?"},
-    {SPEAKER_TAMSIN,"Then we'll learn which one of us can't measure. You'll need the Cutter for the range check."},
+static const RadioCue plates_delivered[]={
+    {SPEAKER_TAMSIN,"Both plates are at your dock. Come up to the Launch Pad when you're ready."},
+};
+static const RadioCue chapter_tow[]={
+    {SPEAKER_TAMSIN,"Cinder has a load for Breakwater. I had them put your two plates on the trailer with the dock supplies."},
+    {SPEAKER_VALE,"I'll take the whole load. Is there a lorry ready?"},
+    {SPEAKER_TAMSIN,"It's on the freight slip. I'll meet you at Breakwater."},
+};
+static const RadioCue plates_launch[]={
+    {SPEAKER_TAMSIN,"Your plates are in the front pod. Match speed at the hitch marker and lock on."},
+};
+static const RadioCue plates_latch[]={
+    {SPEAKER_VALE,"Locked. I'll take the lane through Cargo Docks."},
+    {SPEAKER_TAMSIN,"Select the gate and hold Select for cruise. The lorry will slow down for the ring."},
+};
+static const RadioCue plates_second_gate[]={
+    {SPEAKER_TAMSIN,"You're at Cargo Docks. Take the gate marked Breakwater."},
+};
+static const RadioCue plates_arrival[]={
+    {SPEAKER_TAMSIN,"Breakwater Receiving has your slot open. Brake at their marker before you drop the load."},
+};
+static const RadioCue plates_clear[]={
+    {SPEAKER_VALE,"Trailer's off. The plates are in that front pod."},
+    {SPEAKER_TAMSIN,"They've got it. Take the lorry clear and the crew will meet you."},
+};
+static const RadioCue freight_launch[]={
+    {SPEAKER_TAMSIN,"The crew left the trailer outside. Bring the hitch marker under your nose and brake beside it."},
+    {SPEAKER_VALE,"I see it. I'll call when the load is in."},
+};
+static const RadioCue freight_latch[]={
+    {SPEAKER_VALE,"Hitch is locked. Taking the marked lane out."},
+};
+static const RadioCue freight_approach[]={
+    {SPEAKER_TAMSIN,"Slow down at the transfer marker. Release the trailer once the crew's in reach."},
+};
+static const RadioCue freight_clear[]={
+    {SPEAKER_VALE,"Trailer's off. I'm pulling clear."},
+    {SPEAKER_TAMSIN,"They've got it. Their shuttle will take you back to Cinder. Your pay's in."},
 };
 
 #define RADIO_SCRIPT(cues) {cues,sizeof(cues)/sizeof(*(cues))}
@@ -160,7 +197,13 @@ static const RadioScript transmissions[RADIO_COUNT]={
     [RADIO_TOW_ARRIVAL]=RADIO_SCRIPT(tow_arrival), [RADIO_JUMP_APPROACH]=RADIO_SCRIPT(jump_approach),
     [RADIO_TOW_CLEAR]=RADIO_SCRIPT(tow_clear),
     [RADIO_CHAPTER_BOUNTY]=RADIO_SCRIPT(chapter_bounty), [RADIO_CHAPTER_LARK]=RADIO_SCRIPT(chapter_lark),
-    [RADIO_CHAPTER_REFINE]=RADIO_SCRIPT(chapter_refine), [RADIO_CHAPTER_CUTTER]=RADIO_SCRIPT(chapter_cutter),
+    [RADIO_CHAPTER_REFINE]=RADIO_SCRIPT(chapter_refine), [RADIO_PLATES_DELIVERED]=RADIO_SCRIPT(plates_delivered),
+    [RADIO_CHAPTER_TOW]=RADIO_SCRIPT(chapter_tow), [RADIO_FREIGHT_LAUNCH]=RADIO_SCRIPT(freight_launch),
+    [RADIO_FREIGHT_LATCH]=RADIO_SCRIPT(freight_latch), [RADIO_FREIGHT_APPROACH]=RADIO_SCRIPT(freight_approach),
+    [RADIO_FREIGHT_CLEAR]=RADIO_SCRIPT(freight_clear),
+    [RADIO_PLATES_LAUNCH]=RADIO_SCRIPT(plates_launch), [RADIO_PLATES_LATCH]=RADIO_SCRIPT(plates_latch),
+    [RADIO_PLATES_SECOND_GATE]=RADIO_SCRIPT(plates_second_gate), [RADIO_PLATES_ARRIVAL]=RADIO_SCRIPT(plates_arrival),
+    [RADIO_PLATES_CLEAR]=RADIO_SCRIPT(plates_clear),
 };
 
 float subtitle_seconds(const char *line) {

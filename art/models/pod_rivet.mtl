@@ -1,0 +1,9 @@
+# SolidCraft material library
+newmtl Armored_envelope
+Kd 0.608 0.345 0.212
+newmtl Port_collar
+Kd 0.192 0.235 0.267
+newmtl Starboard_collar
+Kd 0.192 0.235 0.267
+newmtl Stencil_plate
+Kd 0.318 0.278 0.263

@@ -56,6 +56,16 @@ The chase camera follows the courier’s local flight orientation while easing i
 - Put the off-screen marker near the view edge and rotate an arrow toward its bearing. Retain the waypoint label and distance.
 - Use DejaVu Sans for the prototype wordmark and DejaVu Sans Mono for cockpit labels and measurements. Keep task-critical text in the larger sizes. Review the smallest support labels on the handheld before finalizing typography.
 
+### Navigation markers
+
+Use the steel-blue split ring for a Cruise Gate, a violet double hexagon for a Jump Gate, and an ice-white open bay for a dockable station or ship. Hostiles use a coral triangle with brackets, which are thicker when locked. The amber diamond marks an objective. A mint double diamond and chevron mark the plotted route's next leg.
+
+An object that owns the next route leg displays the mint glyph in place of its ordinary travel marker. Nearby off-route gates stay quiet until aimed at or selected. Keep the route destination and any intermediate gate exit under the top-left objective. Reserve top center for a player-selected target or docking progress. Selecting a route gate shows its own gate details there. Clearing the target leaves the route plotted and the center empty. The gate's actual activation ring remains visible separately from the HUD glyph.
+
+In the full Sector View, surround a route that projects too small for separate ship and waypoint symbols with a mint ring and a Local Route label. Keep the route line at its true chart coordinates.
+
+During docking, the center card shows the port and docking status. The left card keeps the sector and current objective. The white bay stays visible and its ring fills during the steerable handoff. Circle or leaving the approach cancels docking and preserves a plotted route. When port clearance is waiting on a story transmission, the card shows Waiting for Clearance and the ring starts after the call.
+
 ### Cross action preview
 
 Show what pressing Cross would do with icon and outline changes in the existing flight HUD. Give the candidate a thin, open outline and the confirmed selection solid brackets. If a candidate and a selected contact are visible together, show both states. Keep route and objective markers visually distinct from both outlines.

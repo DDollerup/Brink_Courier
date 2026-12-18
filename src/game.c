@@ -130,7 +130,7 @@ enum { OUTBOUND_FINAL=sizeof(outbound)/sizeof(*outbound) };
 _Static_assert(sizeof(inbound)/sizeof(*inbound)==CHAPTER_DOCK_LEG,"Keep the berth after the inbound relays.");
 
 static float lighter_drift(const Game *g) {
-    return clamp((g->barge.x+62)*.075f,0,2.1f);
+    return g->tow_contract ? 0 : clamp((g->barge.x+62)*.075f,0,2.1f);
 }
 
 const Vec jump_gate_position={-5350,65,422300};
@@ -146,16 +146,77 @@ static const Waypoint tug_route[TUG_LESSON_COUNT]={
     [TUG_DOCK_CLEAR]={{3240,28,-422650},"CLEAR THE DOCK",160,0},
 };
 
+const TowOffer tow_offers[TOW_OFFER_COUNT]={
+    {"Foundry Backhaul","2 Rivet tool pods, 1 Halo cold pod","West transfer",
+     {POD_RIVET,POD_HALO,POD_RIVET},160,-1},
+    {"Night Shift Supply","1 Halo cold pod, 2 Thread gas pods","East transfer",
+     {POD_THREAD,POD_HALO,POD_THREAD},175,1},
+    {"Breakwater Freight","2 Ferrite Plates, pumps, dock collars","Breakwater Receiving",
+     {POD_RIVET,POD_THREAD,POD_RIVET},160,1},
+};
+
+static const unsigned freight_gates[]={2*SALVAGE_LANE+1,2*CARGO_LANE+1};
+static const Vec freight_receiving={2300,28,-4640};
+static const Vec freight_clearance={2850,28,-4040};
+
+bool chapter_freight_tow(const Game *g) { return g->tow_contract==TOW_FREIGHT_RUN+1; }
+
+unsigned tug_gate(const Game *g) {
+    return chapter_freight_tow(g) ? freight_gates[g->tow_gate_leg] : 2*CARGO_LANE;
+}
+
+static float tow_hitch_distance(const Game *g) {
+    // The yard lorry's coupler and the freight trailer's tongue reach farther.
+    return g->tow_contract ? 70 : 62;
+}
+
+static Vec tow_yard_point(const TowOffer *offer,float x,float z) {
+    return add(system_sites[MAP_MINING_STATION].position,vec(x*offer->side,0,z));
+}
+
+Vec tow_offer_destination(unsigned listing) {
+    return listing==TOW_FREIGHT_RUN ? freight_receiving : tow_yard_point(&tow_offers[listing],2290,3170);
+}
+
+static Waypoint tow_contract_waypoint(const Game *g) {
+    const TowOffer *offer=&tow_offers[g->tow_contract-1];
+    switch (g->tug_lesson) {
+        case TUG_BRAKE:
+        case TUG_LATCH:
+            return (Waypoint){add(g->barge,vec(tow_hitch_distance(g)*offer->side,0,0)),"TRAILER HITCH",32,16};
+        case TUG_DEPART:
+            return (Waypoint){tow_yard_point(offer,820,2450),"FREIGHT LANE",155,0};
+        case TUG_DOCK_APPROACH:
+            return (Waypoint){tow_offer_destination(g->tow_contract-1),offer->handoff,125,12};
+        case TUG_DOCK_CLEAR:
+            return (Waypoint){chapter_freight_tow(g) ? freight_clearance : tow_yard_point(offer,2710,3500),
+                              "CLEAR THE TRANSFER",145,0};
+        default: return (Waypoint){0};
+    }
+}
+
 bool tug_gate_aligned(const Game *g) {
-    return g->speed>8 && g->attitude.forward.z<-.88f && g->tow_direction.z<-.85f;
+    Vec axis=cruise_gate_direction(tug_gate(g));
+    return g->speed>8 && dot(g->attitude.forward,axis)>.88f && dot(g->tow_attitude.forward,axis)>.85f;
+}
+
+static void orient_lighter(Game *g,Vec forward,float blend) {
+    Vec tug_up=bank_attitude(g->attitude,g->bank).up;
+    Vec up=add(g->tow_attitude.up,scale(sub(tug_up,g->tow_attitude.up),blend));
+    Vec right=cross(up,forward);
+    if (dot(right,right)<.0001f) right=cross(g->tow_attitude.up,forward);
+    if (dot(right,right)<.0001f) right=cross(g->tow_attitude.right,forward);
+    right=unit(right);
+    g->tow_attitude=(Attitude){forward,right,cross(forward,right)};
 }
 
 unsigned mission_objects(const Game *g) {
     switch (g->stage) {
         case TUG: {
             unsigned objects=MISSION_TUG_LIGHTER;
-            if (g->tug_lesson<TUG_IN_LANE) objects|=MISSION_TUG_PICKUP;
-            if (g->tug_lesson==TUG_DEPART || g->tug_lesson==TUG_SERVICE_LANE) objects|=MISSION_TUG_TRAFFIC;
+            if (!g->tow_contract && g->tug_lesson<TUG_IN_LANE) objects|=MISSION_TUG_PICKUP;
+            if (!g->tow_contract && (g->tug_lesson==TUG_DEPART || g->tug_lesson==TUG_SERVICE_LANE))
+                objects|=MISSION_TUG_TRAFFIC;
             if (g->tug_lesson==TUG_DOCK_APPROACH) objects|=MISSION_HANDOFF_BEACON;
             return objects;
         }
@@ -246,13 +307,16 @@ Waypoint chapter_waypoint(const Game *g) {
         return (Waypoint){site.position,site.name,850,50};
     }
     if (g->stage==TUG) {
+        if (g->tug_lesson==TUG_GATE_ENTRY) {
+            unsigned gate=tug_gate(g);
+            return (Waypoint){cruise_gate_position(gate),cruise_gate_destination(gate),
+                              CRUISE_GATE_CAPTURE_RADIUS,0};
+        }
+        if (g->tug_lesson==TUG_IN_LANE)
+            return (Waypoint){cruise_gate_exit_position(tug_gate(g)),"CRUISE GATE EXIT",0,0};
+        if (g->tow_contract) return tow_contract_waypoint(g);
         if (g->tug_lesson<=TUG_LATCH)
             return (Waypoint){add(g->barge,vec(-48,0,9)),"TOW POINT",26,16};
-        if (g->tug_lesson==TUG_GATE_ENTRY)
-            return (Waypoint){cruise_gate_position(2*CARGO_LANE),cruise_gate_destination(2*CARGO_LANE),
-                              CRUISE_GATE_CAPTURE_RADIUS,0};
-        if (g->tug_lesson==TUG_IN_LANE)
-            return (Waypoint){cruise_gate_exit_position(2*CARGO_LANE),"CRUISE GATE EXIT",0,0};
         return tug_route[g->tug_lesson];
     }
     if (g->stage==RETURN)
@@ -382,7 +446,9 @@ bool vector_contact(const Game *g,VectorContact *contact) {
         case VECTOR_WAYPOINT: {
             if (g->stage==TUG && g->tug_lesson==TUG_GATE_ENTRY) {
                 Waypoint gate=chapter_waypoint(g);
-                Vec point=add(gate.position,vec(0,0,g->tug_gate_final ? -600 : 710));
+                Vec axis=cruise_gate_direction(tug_gate(g));
+                float lead=chapter_freight_tow(g) ? 1150 : 710;
+                Vec point=add(gate.position,scale(axis,g->tug_gate_final ? 600 : -lead));
                 *contact=(VectorContact){.point=point,.label=gate.label};
                 return true;
             }
@@ -462,6 +528,24 @@ static void queue_handoff(Game *g,SceneId scene) {
     g->notice_time=0;
 }
 
+bool docking_pending(const Game *g) {
+    return g->handoff==SCENE_ARRIVAL || g->handoff==SCENE_DOCK;
+}
+
+bool docking_waiting_for_clearance(const Game *g) {
+    return g->handoff==SCENE_DOCK && g->radio.id==RADIO_RECOVERY;
+}
+
+float docking_progress(const Game *g) {
+    return docking_pending(g) && !docking_waiting_for_clearance(g) ?
+        clamp(1-g->handoff_time/handoff_seconds,0,1) : 0;
+}
+
+static void queue_docking(Game *g,SceneId scene) {
+    g->port_scene_site=g->dock_target;
+    queue_handoff(g,scene);
+}
+
 const char *handoff_status(const Game *g) {
     switch (g->handoff) {
         case SCENE_AMBUSH: return "Plover in sight";
@@ -469,8 +553,8 @@ const char *handoff_status(const Game *g) {
             for (int i=0;i<ENEMY_COUNT;i++)
                 if (g->enemies[i].state==ENEMY_DRIVEN_OFF) return "Raider attack repelled";
             return "Both raiders down";
-        case SCENE_DOCK: return "Docking confirmed";
-        case SCENE_ARRIVAL: return "Docking approach";
+        case SCENE_DOCK:
+        case SCENE_ARRIVAL: return docking_waiting_for_clearance(g) ? "Waiting for clearance" : "Docking";
         case SCENE_REPORT: return "Report accepted";
         default: return NULL;
     }
@@ -481,11 +565,13 @@ float plover_hull_percent(const Game *g) {
 }
 
 bool chapter_jobs_active(const Game *g) {
-    return g->chapter_jobs>=CHAPTER_BOUNTY && g->chapter_jobs<=CHAPTER_CUTTER_RETURN;
+    return (g->chapter_jobs>=CHAPTER_BOUNTY && g->chapter_jobs<=CHAPTER_CUTTER_RETURN) ||
+           g->chapter_jobs==CHAPTER_TOWING || g->chapter_jobs==CHAPTER_PLATES_DELIVERED;
 }
 
 bool chapter_check_ride_ready(const Game *g) {
-    return g->chapter_jobs==CHAPTER_CUTTER_RETURN && g->screen==BERTH && g->docked_at==MAP_BREAKWATER;
+    return (g->chapter_jobs==CHAPTER_CUTTER_RETURN || g->chapter_jobs==CHAPTER_PLATES_DELIVERED) &&
+           g->screen==BERTH && g->docked_at==MAP_BREAKWATER;
 }
 
 const char *chapter_job_hint(const Game *g,MapSite *destination) {
@@ -504,6 +590,10 @@ const char *chapter_job_hint(const Game *g,MapSite *destination) {
         case CHAPTER_REFINING:
             *destination=MAP_MINING_STATION;
             return "Refine a batch of Ferrite Plate at Cinder Works";
+        case CHAPTER_TOWING:
+            *destination=chapter_freight_tow(g) ? MAP_BREAKWATER : MAP_MINING_STATION;
+            return chapter_freight_tow(g) ? "Deliver the freight to Breakwater" : "Load the plates for Breakwater";
+        case CHAPTER_PLATES_DELIVERED:
         case CHAPTER_CUTTER_RETURN:
             *destination=MAP_BREAKWATER;
             return chapter_check_ride_ready(g) ? "Board the Cutter for the check ride" : "Return to Breakwater";
@@ -532,9 +622,56 @@ void game_begin_tug(Game *g) {
     g->cells=0;
     g->throttle=.06f;
     g->barge=vec(-25,28,216);
-    g->tow_direction=vec(0,0,-1);
+    g->tow_attitude=attitude_at(0,0);
     g->station=cargo_dock_position;
     cutscene_begin(&g->cinematic,SCENE_TUG);
+}
+
+bool tow_board_available(const Game *g) {
+    return g->stage==FREE_FLIGHT && g->screen==BERTH && g->docked_at==MAP_MINING_STATION &&
+           (g->chapter_jobs==CHAPTER_TOWING || g->chapter_jobs==CHAPTER_JOBS_NONE);
+}
+
+void game_open_tow_board(Game *g) {
+    if (!tow_board_available(g)) return;
+    station_open(g,STATION_MINING);
+    g->mining.tab=MINING_CONTRACTS;
+    g->tow_board=true;
+}
+
+unsigned tow_listing(const Game *g) {
+    return g->chapter_jobs==CHAPTER_TOWING ? TOW_FREIGHT_RUN : g->tow_cursor;
+}
+
+static void launch_tow_contract(Game *g) {
+    unsigned listing=tow_listing(g);
+    const TowOffer *offer=&tow_offers[listing];
+    if (listing==TOW_FREIGHT_RUN && !chapter_take_plates(g)) {
+        notice(g,"Load two Ferrite Plates before launching.");
+        return;
+    }
+    // The dock checkpoint still holds the plates until the handoff completes.
+    g->tow_contract=listing+1;
+    g->tow_gate_leg=0;
+    g->tow_board=false;
+    g->stage=TUG;
+    g->screen=FLIGHT;
+    g->tug_lesson=TUG_BRAKE;
+    g->tug_time=0;
+    g->tow_camera_blend=0;
+    g->position=station_departure_position(g);
+    g->barge=tow_yard_point(offer,180,2180);
+    g->tow_attitude=attitude_at(offer->side*PI/2,0);
+    Vec bearing=sub(tow_contract_waypoint(g).position,g->position);
+    g->attitude=attitude_at(atan2f(bearing.x,bearing.z),0);
+    g->chase_forward=g->attitude.forward;
+    g->throttle=0;
+    g->speed=0;
+    g->bank=0;
+    g->velocity=vec(0,0,0);
+    g->notice_time=0;
+    clear_travel_route(g);
+    radio_begin(&g->radio,chapter_freight_tow(g) ? RADIO_PLATES_LAUNCH : RADIO_FREIGHT_LAUNCH);
 }
 
 static void launch(Game *g) {
@@ -544,7 +681,6 @@ static void launch(Game *g) {
     g->attitude=attitude_at(0,0);
     g->chase_forward=g->attitude.forward;
     g->throttle = .30f;
-    g->first_boost_fired=false;
     g->launch_cells = g->cells;
     g->launch_batteries = g->batteries;
     g->launch_rounds = g->rounds;
@@ -579,14 +715,22 @@ void clear_travel_route(Game *g) {
     g->route=(TravelRoute){0};
 }
 
-bool auto_travel_available(const Game *g) {
-    return g->stage==FREE_FLIGHT && g->route.plotted && !g->route.active && g->route.destination==g->map_cursor &&
+static bool can_start_auto_travel(const Game *g) {
+    return g->stage==FREE_FLIGHT && g->route.plotted && !g->route.active &&
            !g->gate_transit.active && g->handoff==SCENE_NONE && !flight_threats_remain(g) &&
            (g->screen!=BERTH || g->docked_at!=g->route.destination);
 }
 
+bool auto_travel_available(const Game *g) {
+    return g->route.destination==g->map_cursor && can_start_auto_travel(g);
+}
+
+bool auto_travel_resume_available(const Game *g) {
+    return g->screen==FLIGHT && g->cinematic.id==SCENE_NONE && !g->system_map &&
+           g->route.interrupted && can_start_auto_travel(g);
+}
+
 static bool start_auto_travel(Game *g) {
-    if (!auto_travel_available(g)) return false;
     MapSite destination=g->route.destination;
     if (!plot_travel_route(g,destination)) return false;
     if (g->screen==BERTH) launch_free_flight(g);
@@ -888,6 +1032,7 @@ StationStock station_stock(StationPage page) {
 }
 
 void station_open(Game *g,StationPage page) {
+    g->tow_board=false;
     if (page==STATION_OPS && g->stage==COLLECT) page=STATION_EXCHANGE;
     if (page==STATION_MAP) {
         g->system_map=true;
@@ -932,10 +1077,21 @@ bool game_map_input(Game *g,Input in) {
         if (plot_travel_route(g,g->map_cursor)) notice(g,"Route plotted.");
         else notice(g,"No clear route to this destination.");
     }
-    return in.alternate && g->stage==FREE_FLIGHT && start_auto_travel(g);
+    return in.alternate && auto_travel_available(g) && start_auto_travel(g);
 }
 
 static void berth_step(Game *g,Input in) {
+    if (g->tow_board && tow_board_available(g) && g->station_page==STATION_MINING &&
+        g->mining.tab==MINING_CONTRACTS) {
+        if (in.back) {
+            g->tow_board=false;
+            station_open(g,STATION_OPS);
+        } else {
+            g->tow_cursor=(unsigned)next_row((int)g->tow_cursor,0,TOW_LISTINGS,(int)in.down-(int)in.up);
+            if (in.accept) launch_tow_contract(g);
+        }
+        return;
+    }
     if (g->docked_at==MAP_MINING_STATION) {
         if (in.launch || in.pause || (g->station_page==STATION_OPS && in.accept)) launch_free_flight(g);
         else if (g->station_page!=STATION_MINING) return;
@@ -956,7 +1112,8 @@ static void berth_step(Game *g,Input in) {
     if (g->station_page==STATION_OPS) {
         if (in.back) station_open(g,STATION_HUB);
         else if (in.accept && chapter_check_ride_ready(g)) {
-            if (!mining_owns_ship(g,COURIER_SHIP) || !chapter_fit_plate(g)) {
+            if (!mining_owns_ship(g,COURIER_SHIP) ||
+                (g->chapter_jobs==CHAPTER_CUTTER_RETURN && !chapter_take_plates(g))) {
                 notice(g,"Bring two Ferrite Plate for the Cutter.");
                 return;
             }
@@ -1058,7 +1215,16 @@ static void recharge_shield(float *shield,float *offline,float hit_timer,
     if (hit_timer<=0 && *offline==0) *shield=fminf(capacity,*shield+recovery*dt);
 }
 
-static void damage_player(Game *g, float damage) {
+static void start_shield_ripple(ShieldRipple *ripple,Vec offset,Attitude body) {
+    *ripple=(ShieldRipple){
+        .local_hit=vec(dot(offset,body.right),dot(offset,body.up),dot(offset,body.forward)),
+        .remaining=SHIELD_RIPPLE_SECONDS
+    };
+}
+
+static void damage_player(Game *g,float damage,Vec impact_offset) {
+    if (g->shield>0 && damage>0)
+        start_shield_ripple(&g->shield_ripple,impact_offset,bank_attitude(g->attitude,g->bank));
     damage_ship(&g->hull,&g->shield,&g->shield_offline,items[g->loadout[SHIELD]].shield_rebuild,damage);
     g->hit_timer=SHIELD_HIT_DELAY;
 }
@@ -1413,7 +1579,7 @@ TargetCandidate flight_target_candidate(const Game *g) {
         int traffic=-1;
         // A civilian contact needs a deliberate aim and gives the route marker priority.
         float alignment=(station || waypoint) ? fmaxf(.998f,dot(aim,unit(best))+.0004f) : .998f;
-        for (unsigned id=0;id<TRAFFIC_COUNT;id++) {
+        for (unsigned id=0;id<traffic_count(g);id++) {
             Vec point=g->traffic[id].position;
             if (!traffic_nearby(g,id,TRAFFIC_CONTACT_RANGE) || !flight_target_visible(g,point)) continue;
             float sight=dot(aim,unit(sub(point,g->position)));
@@ -1641,9 +1807,10 @@ static float hull_intersection(const Bolt *bolt,Vec center,Attitude axes,Vec siz
     return -b+root<0 ? INFINITY : fmaxf(0,(-b-root)/a);
 }
 
-static void impact_bolt(Game *g,Bolt *bolt,float travel) {
+static void impact_bolt(Game *g,Bolt *bolt,float travel,bool hull_flash) {
     bolt->position=add(bolt->position,scale(bolt->direction,travel));
     bolt->remaining=0;
+    if (!hull_flash) return;
     ImpactFlash *flash=&g->impact_flashes[0];
     for (unsigned i=1;i<IMPACT_FLASH_COUNT && flash->remaining>0;i++)
         if (g->impact_flashes[i].remaining<flash->remaining) flash=&g->impact_flashes[i];
@@ -1663,14 +1830,18 @@ static void advance_hostile_bolt(Game *g,Bolt *bolt,float distance) {
         bolt->remaining-=distance;
         return;
     }
-    impact_bolt(g,bolt,first);
-    if (player<=plover) damage_player(g,bolt->damage);
+    bool player_hit=player<=plover;
+    impact_bolt(g,bolt,first,!player_hit || bolt->damage>g->shield);
+    if (player_hit) damage_player(g,bolt->damage,sub(bolt->position,g->position));
     else g->escort_health=fmaxf(0,g->escort_health-bolt->damage);
 }
 
-static void hit_hostile(Game *g,int hit,float damage) {
+static void hit_hostile(Game *g,int hit,float damage,Vec point,bool continuous) {
     Enemy *enemy=&g->enemies[hit];
     float rebuild=enemy->behavior ? items[enemy->behavior->shield].shield_rebuild : 0;
+    if (enemy->shield>0 && damage>0 && (!continuous || enemy->shield_ripple.remaining<=0))
+        start_shield_ripple(&enemy->shield_ripple,sub(point,enemy->position),
+                            bank_attitude(attitude_at(enemy->yaw,enemy->pitch),enemy->bank));
     damage_ship(&enemy->hull,&enemy->shield,&enemy->shield_offline,rebuild,damage);
     enemy->hit_timer=SHIELD_HIT_DELAY;
     if (enemy->hull>0) return;
@@ -1705,10 +1876,12 @@ static bool fire_mining_beam(Game *g,int mount,ItemId item,float dt) {
     Vec end=rock.point;
     if (hit>=0) {
         end=add(origin,scale(ray,nearest));
-        if (nearest<=spec->range) hit_hostile(g,hit,spec->power*dt);
+        if (nearest<=spec->range) hit_hostile(g,hit,spec->power*dt,end,true);
     }
     if (!extracting) g->weapon_charge-=charge;
-    g->mining_beams[mount]=(MiningBeam){origin,end,true};
+    g->mining_beams[mount]=(MiningBeam){
+        .start=origin,.end=end,.active=true,.vein_contact=extracting
+    };
     g->mining.beam=true;
     g->mining.beam_tip=end;
     return extracting && mining_damage_vein(g,rock,laser,dt);
@@ -1737,8 +1910,8 @@ static void advance_bolts(Game *g,float dt) {
             bolt->remaining-=distance;
             continue;
         }
-        impact_bolt(g,bolt,nearest);
-        hit_hostile(g,hit,bolt->damage);
+        impact_bolt(g,bolt,nearest,bolt->damage>g->enemies[hit].shield);
+        hit_hostile(g,hit,bolt->damage,bolt->position,false);
     }
 }
 
@@ -1803,6 +1976,8 @@ static void advance_clock(Game *g,float dt) {
 static void clear_flight_effects(Game *g) {
     memset(g->bolts,0,sizeof(g->bolts));
     memset(g->impact_flashes,0,sizeof(g->impact_flashes));
+    g->shield_ripple=(ShieldRipple){0};
+    for (unsigned i=0;i<ENEMY_COUNT;i++) g->enemies[i].shield_ripple=(ShieldRipple){0};
 }
 
 static void free_flight_dock(Game *g) {
@@ -1919,6 +2094,19 @@ static void prepare_auto_travel(Game *g,Input *in) {
 
 static void step_handoff(Game *g,float dt);
 
+static void cancel_docking(Game *g) {
+    g->handoff=SCENE_NONE;
+    g->handoff_time=0;
+    if (g->route.active) {
+        cancel_auto_travel(g);
+        g->route.interrupted=true;
+    }
+    vector_cancel(g);
+    g->vector_selection=VECTOR_NONE;
+    notice(g,auto_travel_resume_available(g) ? "Hold [SELECT] to resume Auto Travel" :
+                                            "Docking cancelled. Request docking again when ready.");
+}
+
 static void finish_plotted_route(Game *g) {
     if (g->route.active) {
         cancel_auto_travel(g);
@@ -1928,20 +2116,12 @@ static void finish_plotted_route(Game *g) {
     g->route.interrupted=false;
 }
 
-static void free_flight_objectives(Game *g,bool interact,Vec prior,float dt) {
-    if (g->handoff==SCENE_ARRIVAL) {
-        if (g->dock_target!=g->port_scene_site || !waypoint_action_ready(g)) {
-            g->handoff=SCENE_NONE;
-            notice(g,"Docking cancelled. Return to the approach.");
-        } else step_handoff(g,dt);
-        return;
-    }
+static void free_flight_objectives(Game *g,bool interact,Vec prior) {
     bool assisted_dock=g->vector_selection==VECTOR_STATION && g->vector_assist &&
                        (!g->route.active || (g->route.destination==g->dock_target &&
                         g->route.leg==g->route.count));
     if (interact || (assisted_dock && waypoint_action_ready(g) && g->speed<34)) {
-        g->port_scene_site=g->dock_target;
-        queue_handoff(g,SCENE_ARRIVAL);
+        queue_docking(g,SCENE_ARRIVAL);
         return;
     }
     if (g->contract_status==CONTRACT_ACTIVE) {
@@ -2045,7 +2225,7 @@ static void next_objective(Game *g, Input in) {
                 g->cruising=false;
                 g->cruise_charge=0;
                 g->throttle=0;
-                queue_handoff(g,SCENE_DOCK);
+                queue_docking(g,SCENE_DOCK);
             } else if (g->route_leg<CHAPTER_DOCK_LEG) {
                 if (reached(g,chapter_waypoint(g))) {
                     advance_vector_waypoint(g);
@@ -2070,7 +2250,7 @@ static void resolve_collision(Game *g,Vec center,Attitude axes,Vec half_size) {
     else push=scale(axes.forward,copysignf(dz+.5f,z));
     g->position=add(g->position,push);
     if (g->speed>34) {
-        damage_player(g,fminf(32,g->speed*.19f));
+        damage_player(g,fminf(32,g->speed*.19f),scale(push,-1));
         notice(g,"Contact with structure.");
     }
     g->speed=0;
@@ -2300,8 +2480,15 @@ static void step_gate_transit(Game *g,float dt) {
         g->velocity=scale(axis,g->speed);
         g->throttle=g->stage==TUG ? .8f : .4f;
         if (g->stage==TUG) {
-            g->tug_lesson=TUG_DOCK_APPROACH;
-            radio_begin(&g->radio,RADIO_TOW_ARRIVAL);
+            if (chapter_freight_tow(g) && g->tow_gate_leg+1<sizeof(freight_gates)/sizeof(*freight_gates)) {
+                g->tow_gate_leg++;
+                g->tug_gate_final=false;
+                g->tug_lesson=TUG_GATE_ENTRY;
+                radio_begin(&g->radio,RADIO_PLATES_SECOND_GATE);
+            } else {
+                g->tug_lesson=TUG_DOCK_APPROACH;
+                radio_begin(&g->radio,chapter_freight_tow(g) ? RADIO_PLATES_ARRIVAL : RADIO_TOW_ARRIVAL);
+            }
         } else if (g->stage==BEACON && transit->entrance==2*JUMP_LANE && !g->courier_sighted) {
             g->courier_sighted=true;
             g->courier_time=0;
@@ -2318,8 +2505,9 @@ static void step_gate_transit(Game *g,float dt) {
     g->chase_forward=unit(add(g->chase_forward,scale(sub(forward,g->chase_forward),settle)));
     g->bank*=1-settle;
     if (g->stage==TUG) {
-        g->tow_direction=unit(add(g->tow_direction,scale(sub(forward,g->tow_direction),settle)));
-        g->barge=sub(g->position,scale(g->tow_direction,62));
+        Vec towed=g->tow_attitude.forward;
+        orient_lighter(g,unit(add(towed,scale(sub(forward,towed),settle))),settle);
+        g->barge=sub(g->position,scale(g->tow_attitude.forward,tow_hitch_distance(g)));
     }
 }
 
@@ -2423,6 +2611,7 @@ static bool control_flight(Game *g, Input in, float dt) {
 
 static void tug_step(Game *g,Input in,float dt) {
     Waypoint tow=chapter_waypoint(g);
+    if (g->tow_contract && g->tug_lesson<=TUG_LATCH) radio_step(&g->radio,dt);
     if (g->tug_lesson==TUG_STEER) {
         flight_maneuver(g,(Input){.x=in.x,.y=in.y,.brake=true},dt);
         if (hypotf(in.x,in.y)>.12f && dot(g->attitude.forward,unit(sub(tow.position,g->position)))>.996f)
@@ -2465,38 +2654,50 @@ static void tug_step(Game *g,Input in,float dt) {
         return;
     }
     if (g->tug_lesson==TUG_SECURED) {
-        g->tow_direction=unit(sub(g->position,g->barge));
+        orient_lighter(g,unit(sub(g->position,g->barge)),1);
         g->tug_lesson=TUG_DEPART;
-        radio_begin(&g->radio,RADIO_TOW_DEPART);
+        radio_begin(&g->radio,chapter_freight_tow(g) ? RADIO_PLATES_LATCH :
+                    g->tow_contract ? RADIO_FREIGHT_LATCH : RADIO_TOW_DEPART);
         return;
     }
 
     radio_step(&g->radio,dt);
     TugLesson leg=g->tug_lesson;
+    bool freight=chapter_freight_tow(g);
+    bool gate_cruise=freight && leg==TUG_GATE_ENTRY;
     if (leg==TUG_GATE_ENTRY) {
         if (in.back) cancel_flight_target(g);
         else if (in.accept) select_contact(g);
         if (!g->vector_assist) g->tug_gate_final=false;
-        Vec offset=sub(g->position,cruise_gate_position(2*CARGO_LANE));
-        if (offset.z>140 && offset.z>2.4f*hypotf(offset.x,offset.y)+60)
+        unsigned gate=tug_gate(g);
+        Vec offset=sub(g->position,cruise_gate_position(gate)),axis=cruise_gate_direction(gate);
+        float approach=-dot(offset,axis);
+        float lateral=length(add(offset,scale(axis,approach)));
+        if (freight) {
+            if (approach< -130) g->tug_gate_final=false;
+            if (approach>360 && approach<1300 && lateral<135 && g->speed<100)
+                g->tug_gate_final=true;
+        } else if (approach>140 && approach>2.4f*lateral+60) {
             g->tug_gate_final=true;
+        }
     }
     Vec prior_tug=g->position,prior_barge=g->barge;
     flight_maneuver(g,(Input){.x=in.x,.y=in.y,.strafe=in.strafe,.strafe_up=in.strafe_up,.up=in.up,.down=in.down,
                       .hold_up=in.hold_up,.hold_down=in.hold_down,.brake=in.brake,
-                      .reverse=in.reverse,.assist=in.assist || in.cruise},dt);
+                      .reverse=in.reverse,.assist=in.assist || (in.cruise && !gate_cruise),
+                      .cruise=in.cruise && gate_cruise},dt);
     if (leg<=TUG_DOCK_APPROACH) {
-        Vec heading=g->attitude.forward;
-        Vec next=add(g->tow_direction,scale(sub(heading,g->tow_direction),fminf(1,dt*.7f)));
-        g->tow_direction=unit(next);
-        Vec hitch=sub(g->position,scale(g->tow_direction,62));
+        Vec towed=g->tow_attitude.forward;
+        Vec next=add(towed,scale(sub(g->attitude.forward,towed),fminf(1,dt*.7f)));
+        orient_lighter(g,unit(next),fminf(1,dt*3));
+        Vec hitch=sub(g->position,scale(g->tow_attitude.forward,tow_hitch_distance(g)));
         g->barge=add(g->barge,scale(sub(hitch,g->barge),fminf(1,dt*3)));
     }
     stop_tow_at_gate(g,prior_tug,prior_barge,leg<=TUG_DOCK_APPROACH);
 
     Vec to_waypoint=sub(tow.position,g->position);
     bool inside=tow.label && length(to_waypoint)<tow.radius;
-    bool near_destination=leg<=TUG_GATE_ENTRY &&
+    bool near_destination=!g->tow_contract && leg<=TUG_GATE_ENTRY &&
         length(sub(tug_route[TUG_DOCK_APPROACH].position,g->position))<1200;
     if (near_destination) {
         g->tug_lesson=TUG_DOCK_APPROACH;
@@ -2504,17 +2705,18 @@ static void tug_step(Game *g,Input in,float dt) {
         vector_cancel(g);
         radio_begin(&g->radio,RADIO_NONE);
     } else if (leg==TUG_DEPART && inside) {
-        g->tug_lesson=TUG_SERVICE_LANE;
-        radio_queue(&g->radio,RADIO_TOW_SERVICE);
+        g->tug_lesson=freight ? TUG_GATE_ENTRY : g->tow_contract ? TUG_DOCK_APPROACH : TUG_SERVICE_LANE;
+        if (!freight) radio_queue(&g->radio,g->tow_contract ? RADIO_FREIGHT_APPROACH : RADIO_TOW_SERVICE);
     } else if (leg==TUG_SERVICE_LANE && inside) {
         g->tug_lesson=TUG_GATE_ENTRY;
         radio_queue(&g->radio,RADIO_TOW_ENTRY);
-    } else if (leg==TUG_GATE_ENTRY && enters_cruise_gate(g,2*CARGO_LANE) && tug_gate_aligned(g)) {
-        begin_gate_transit(g,2*CARGO_LANE);
+    } else if (leg==TUG_GATE_ENTRY && enters_cruise_gate(g,tug_gate(g)) && tug_gate_aligned(g)) {
+        begin_gate_transit(g,tug_gate(g));
     } else if (leg==TUG_DOCK_APPROACH && inside && g->speed<=tow.speed_limit && in.accept) {
         g->tug_lesson=TUG_DOCK_CLEAR;
         g->throttle=0;
-        radio_queue(&g->radio,RADIO_TOW_CLEAR);
+        radio_queue(&g->radio,freight ? RADIO_PLATES_CLEAR :
+                    g->tow_contract ? RADIO_FREIGHT_CLEAR : RADIO_TOW_CLEAR);
     } else if (leg==TUG_DOCK_CLEAR && inside) {
         g->tug_lesson=TUG_HANDOFF;
         g->tug_time=3;
@@ -2523,6 +2725,19 @@ static void tug_step(Game *g,Input in,float dt) {
     g->tug_time-=dt;
     if (g->tug_time>0 || g->radio.id!=RADIO_NONE) return;
 
+    if (g->tow_contract) {
+        int payout=tow_offers[g->tow_contract-1].payout;
+        g->credits=g->credits>INT_MAX-payout ? INT_MAX : g->credits+payout;
+        g->tow_contract=0;
+        g->tow_camera_blend=0;
+        g->stage=FREE_FLIGHT;
+        g->dock_target=freight ? MAP_BREAKWATER : MAP_MINING_STATION;
+        if (freight) g->chapter_jobs=CHAPTER_PLATES_DELIVERED;
+        free_flight_dock(g);
+        if (freight) radio_begin(&g->radio,RADIO_PLATES_DELIVERED);
+        notice(g,freight ? "Freight delivered. Your Cutter is ready." : "Tow contract paid. Yard lorry returned.");
+        return;
+    }
     bool invert_y=g->invert_y;
     game_new(g);
     g->invert_y=invert_y;
@@ -2533,13 +2748,13 @@ static void tug_step(Game *g,Input in,float dt) {
 }
 
 static void step_handoff(Game *g,float dt) {
+    if (docking_waiting_for_clearance(g)) return;
     g->handoff_time=fmaxf(0,g->handoff_time-dt);
     if (g->handoff_time>0) return;
     SceneId scene=g->handoff;
     if (scene==SCENE_AMBUSH &&
         (g->radio.id==RADIO_DISTRESS || length(sub(g->barge,g->position))>plover_scene_range))
         return;
-    if (scene==SCENE_DOCK && g->radio.id==RADIO_RECOVERY) return;
     g->handoff=SCENE_NONE;
     switch (scene) {
         case SCENE_AMBUSH:
@@ -2575,18 +2790,15 @@ static void step_handoff(Game *g,float dt) {
 }
 
 void game_step(Game *g, Input in, float dt) {
-    g->engine_cue=ENGINE_QUIET;
     g->boosting=false;
     if (g->cinematic.id!=SCENE_NONE) {
         SceneId previous_scene=g->cinematic.id;
-        bool starting=previous_scene==SCENE_POWERUP;
-        unsigned previous=g->cinematic.cue;
         cutscene_step(&g->cinematic,dt,in.accept,in.back,in.pause);
         if (previous_scene==SCENE_DEPARTURE && g->cinematic.id!=SCENE_NONE && !g->cinematic.paused &&
             g->cinematic.elapsed>PORT_SCENE_FADE_SECONDS)
             flight_maneuver(g,(Input){0},dt);
-        if (starting) {
-            if (g->cinematic.id==SCENE_NONE) {
+        if (g->cinematic.id==SCENE_NONE) {
+            if (previous_scene==SCENE_POWERUP) {
                 g->cells--;
                 g->stage=FREE_FLIGHT;
                 g->chapter_jobs=CHAPTER_BOUNTY;
@@ -2594,9 +2806,6 @@ void game_step(Game *g, Input in, float dt) {
                 radio_begin(&g->radio,RADIO_CHAPTER_BOUNTY);
                 g->notice_time=0;
             }
-            else if (previous==0 && g->cinematic.cue==1) g->engine_cue=ENGINE_START;
-        }
-        if (g->cinematic.id==SCENE_NONE) {
             if (previous_scene==SCENE_AMBUSH) radio_begin(&g->radio,RADIO_AMBUSH);
             if (previous_scene==SCENE_ARRIVAL) free_flight_dock(g);
         }
@@ -2689,6 +2898,17 @@ void game_step(Game *g, Input in, float dt) {
         if (in.accept || in.back) g->screen = FLIGHT;
         return;
     }
+    if (g->stage==TUG) {
+        float target=g->tug_lesson>=TUG_SECURED && g->tug_lesson<=TUG_DOCK_APPROACH ? 1 : 0;
+        if (g->tug_lesson==TUG_DOCK_CLEAR) {
+            // Keep the detached barge clear of the low chase camera as the tug pulls away.
+            float clearance=length(sub(g->position,g->barge));
+            target=clamp((280-clearance)/60,0,1);
+        }
+        g->tow_camera_blend+=(target-g->tow_camera_blend)*fminf(1,dt*4);
+    }
+    bool cancel_dock=docking_pending(g) && in.back;
+    if (cancel_dock) in.back=false;
     if (g->stage!=TUG && !g->gate_transit.active && !pier_cruise_lesson(g))
         weapon_menu_input(g,&in);
     if (in.left) g->local_map=!g->local_map;
@@ -2712,10 +2932,17 @@ void game_step(Game *g, Input in, float dt) {
     g->cooldown -= dt;
     for (unsigned i=0;i<IMPACT_FLASH_COUNT;i++)
         g->impact_flashes[i].remaining=fmaxf(0,g->impact_flashes[i].remaining-dt);
+    g->shield_ripple.remaining=fmaxf(0,g->shield_ripple.remaining-dt);
+    for (unsigned i=0;i<ENEMY_COUNT;i++)
+        g->enemies[i].shield_ripple.remaining=fmaxf(0,g->enemies[i].shield_ripple.remaining-dt);
     g->hit_timer -= dt;
     if (g->stage==DEFEND) g->barge = add(g->barge,scale(g->barge_course,11*dt));
     if (g->handoff!=SCENE_NONE && g->handoff!=SCENE_AMBUSH) in.accept=false;
     if (g->stage==FREE_FLIGHT) {
+        if (in.cruise && auto_travel_resume_available(g)) {
+            in.cruise=false;
+            notice(g,start_auto_travel(g) ? "Auto Travel resumed." : "No clear route. Open Sector View to replot.");
+        }
         g->dock_target=MAP_BREAKWATER;
         float nearest=length(sub(g->station,g->position));
         const MapSite industrial_ports[]={MAP_MINING_STATION,MAP_KILN};
@@ -2733,9 +2960,14 @@ void game_step(Game *g, Input in, float dt) {
     for (int i=0; i<ENEMY_COUNT; i++) enemy_step(g,i,dt);
     advance_bolts(g,dt);
     if (g->hull <= 0 || g->escort_health <= 0) { g->screen=LOST; return; }
+    if (docking_pending(g)) {
+        if (cancel_dock || g->dock_target!=g->port_scene_site || !waypoint_action_ready(g)) cancel_docking(g);
+        else step_handoff(g,dt);
+        return;
+    }
     if (g->stage==FREE_FLIGHT) {
         advance_travel_waypoints(g,prior);
-        free_flight_objectives(g,in.accept,prior,dt);
+        free_flight_objectives(g,in.accept,prior);
     }
     else if (g->handoff!=SCENE_NONE) step_handoff(g,dt);
     else next_objective(g,in);

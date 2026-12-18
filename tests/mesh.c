@@ -68,7 +68,8 @@ int main(int argc,char **argv) {
     const Camera camera={.origin={0,0,0},.right={1,0,0},.up={0,1,0},.forward={0,0,1}};
     const Lens lens={240,136,235,0,0,SCENE_WIDTH,SCENE_HEIGHT};
     uint32_t *reference=malloc(PIXELS*sizeof(*reference));
-    CHECK(reference!=NULL);
+    uint32_t *early_ripple=malloc(PIXELS*sizeof(*early_ripple));
+    CHECK(reference!=NULL && early_ripple!=NULL);
 
     for (int id=0;id<MESH_COUNT;id++) {
         mesh_scene_clear(scene);
@@ -97,6 +98,70 @@ int main(int argc,char **argv) {
     CHECK(near_width>=38 && near_width<=45);
     CHECK(far_width>=18 && far_width<=22);
     CHECK(abs(near_width-2*far_width)<=4);
+
+    const MeshId combat_hulls[]={CUTTER_MESH,LARK_MESH,MULE_MESH,RAIDER_MESH};
+    for (unsigned i=0;i<sizeof(combat_hulls)/sizeof(combat_hulls[0]);i++) {
+        MeshId id=combat_hulls[i];
+        float radius=mesh_radius(scene,id);
+        Vec origin=vec(0,0,3*radius);
+        Attitude axes=attitude_at(0,0);
+        mesh_scene_clear(scene);
+        mesh_draw_attitude(scene,id,camera,lens,origin,axes,.2f,1);
+        memcpy(reference,mesh_pixels(scene),PIXELS*sizeof(*reference));
+        mesh_scene_clear(scene);
+        mesh_draw_shielded(scene,id,camera,lens,origin,axes,.2f,1,
+                          (ShieldRipple){.local_hit={0,0,-radius},.remaining=SHIELD_RIPPLE_SECONDS*.95f});
+        const uint32_t *pixels=mesh_pixels(scene);
+        size_t changed=0,painted=0;
+        for (size_t p=0;p<PIXELS;p++) {
+            CHECK((pixels[p]>>24)==(reference[p]>>24));
+            changed+=pixels[p]!=reference[p];
+            painted+=(pixels[p]>>24)>0;
+        }
+        CHECK(changed>0 && changed<painted);
+        memcpy(early_ripple,pixels,PIXELS*sizeof(*early_ripple));
+        mesh_scene_clear(scene);
+        mesh_draw_shielded(scene,id,camera,lens,origin,axes,.2f,1,
+                          (ShieldRipple){.local_hit={0,0,-radius},.remaining=SHIELD_RIPPLE_SECONDS*.65f});
+        size_t outward=0;
+        pixels=mesh_pixels(scene);
+        for (size_t p=0;p<PIXELS;p++) {
+            CHECK((pixels[p]>>24)==(reference[p]>>24));
+            outward+=early_ripple[p]==reference[p] && pixels[p]!=reference[p];
+        }
+        CHECK(outward>0);
+        mesh_scene_clear(scene);
+        mesh_draw_shielded(scene,id,camera,lens,origin,axes,.2f,1,
+                          (ShieldRipple){.local_hit={0,0,-radius},.remaining=0});
+        CHECK(memcmp(reference,mesh_pixels(scene),PIXELS*sizeof(*reference))==0);
+    }
+    free(early_ripple);
+
+    // At targeting range the ripple must still tint several pixels strongly
+    // at the start of the hit even though the hull covers very few pixels.
+    Vec distant_raider=vec(80,12,1320);
+    Attitude raider_axes=attitude_at(.7f,.03f);
+    Attitude raider_body=bank_attitude(raider_axes,.22f);
+    Vec impact=vec(8,2,-15);
+    ShieldRipple distant_hit={
+        .local_hit=vec(dot(impact,raider_body.right),dot(impact,raider_body.up),
+                       dot(impact,raider_body.forward)),
+        .remaining=SHIELD_RIPPLE_SECONDS-1.f/60
+    };
+    mesh_scene_clear(scene);
+    mesh_draw_attitude(scene,RAIDER_MESH,camera,lens,distant_raider,raider_axes,.22f,RAIDER_SCALE);
+    memcpy(reference,mesh_pixels(scene),PIXELS*sizeof(*reference));
+    mesh_scene_clear(scene);
+    mesh_draw_shielded(scene,RAIDER_MESH,camera,lens,distant_raider,raider_axes,.22f,RAIDER_SCALE,distant_hit);
+    const uint32_t *distant_pixels=mesh_pixels(scene);
+    unsigned blue_gain=0;
+    for (size_t p=0;p<PIXELS;p++) {
+        CHECK((distant_pixels[p]>>24)==(reference[p]>>24));
+        unsigned blue=(distant_pixels[p]>>16)&255u;
+        unsigned original=(reference[p]>>16)&255u;
+        blue_gain+=blue>=original+30;
+    }
+    CHECK(blue_gain>=4);
 
     Game loadout;
     game_new(&loadout);

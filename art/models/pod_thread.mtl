@@ -1,0 +1,13 @@
+# SolidCraft material library
+newmtl Pallet
+Kd 0.192 0.235 0.267
+newmtl Pressure_vessel_1
+Kd 0.725 0.576 0.310
+newmtl Tank_shelter_1
+Kd 0.392 0.337 0.278
+newmtl Pressure_vessel_2
+Kd 0.725 0.576 0.310
+newmtl Tank_shelter_2
+Kd 0.392 0.337 0.278
+newmtl Stencil_bridge
+Kd 0.357 0.298 0.259

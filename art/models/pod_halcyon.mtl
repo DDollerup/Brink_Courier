@@ -1,0 +1,11 @@
+# SolidCraft material library
+newmtl Insulated_shell
+Kd 0.357 0.573 0.584
+newmtl Thermal_collar_1
+Kd 0.761 0.792 0.773
+newmtl Thermal_collar_2
+Kd 0.761 0.792 0.773
+newmtl Refrigeration_unit
+Kd 0.192 0.235 0.267
+newmtl Stencil_plate
+Kd 0.192 0.361 0.400

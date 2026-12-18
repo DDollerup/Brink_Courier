@@ -13,8 +13,16 @@ static bool write_options(const TitleMenu *menu) {
     if (!options_path(menu,path,sizeof(path))) return false;
     FILE *f=fopen(path,"w");
     if (!f) return false;
-    bool written=fprintf(f,"BRINK1 %d %d\n",menu->last_slot,menu->pitch)>0;
+    bool written=fprintf(f,"BRINK1 %d %d %u %u %u %u %u\n",menu->last_slot,menu->pitch,
+        menu->levels[MASTER],menu->levels[MUSIC],menu->levels[ENGINE],menu->levels[EFFECTS],menu->levels[VOICE])>0;
     return fclose(f)==0 && written;
+}
+
+void title_adjust(TitleMenu *menu,unsigned row) {
+    if (!row || row>LEVELS) return;
+    unsigned char *level=&menu->levels[row-1];
+    *level=*level>=10 ? *level-10 : 100;
+    if (!write_options(menu)) menu->notice="Options could not be saved.";
 }
 
 static void refresh(TitleMenu *menu) {
@@ -49,7 +57,7 @@ static void home(TitleMenu *menu) {
 }
 
 void title_init(TitleMenu *menu,const char *directory) {
-    *menu=(TitleMenu){.directory=directory,.last_slot=-1,.pitch=-1};
+    *menu=(TitleMenu){.directory=directory,.last_slot=-1,.pitch=-1,.levels={100,100,100,100,100}};
     char path[512];
     FILE *f=options_path(menu,path,sizeof(path)) ? fopen(path,"r") : NULL;
     if (f) {
@@ -58,6 +66,11 @@ void title_init(TitleMenu *menu,const char *directory) {
             selected>=-1 && selected<SAVE_SLOTS && pitch>=-1 && pitch<=1) {
             menu->last_slot=selected;
             menu->pitch=pitch;
+            for (int i=0;i<LEVELS;i++) {
+                unsigned value;
+                if (fscanf(f,"%u",&value)!=1 || value>100) break;
+                menu->levels[i]=(unsigned char)value;
+            }
         }
         fclose(f);
     }
@@ -67,6 +80,7 @@ void title_init(TitleMenu *menu,const char *directory) {
 
 void title_open(TitleMenu *menu,bool in_flight) {
     menu->notice=NULL;
+    menu->play_intro=false;
     refresh(menu);
     home(menu);
     if (in_flight) {
@@ -99,6 +113,7 @@ static bool enter_game(TitleMenu *menu,Game *game,Checkpoint *checkpoint,unsigne
     title_select_slot(menu,slot);
     *game=next;
     *checkpoint=state;
+    menu->play_intro=start;
     menu->active=false;
     return true;
 }
@@ -136,7 +151,7 @@ bool title_step(TitleMenu *menu,Input input,Game *game,Checkpoint *checkpoint) {
             menu->page=menu->row==TITLE_LOAD ? TITLE_LOAD_SLOT : TITLE_DELETE_SLOT;
             menu->slot=slot>=0 ? (unsigned)slot : 0;
             break;
-        case TITLE_OPTIONS: menu->page=TITLE_PREFERENCES; break;
+        case TITLE_OPTIONS: menu->preference=0; menu->page=TITLE_PREFERENCES; break;
         case TITLE_EXIT: return false;
         case TITLE_CHOICES: break;
         }
@@ -144,6 +159,8 @@ bool title_step(TitleMenu *menu,Input input,Game *game,Checkpoint *checkpoint) {
     }
     if (menu->page==TITLE_PREFERENCES) {
         if (input.back) menu->page=TITLE_HOME;
+        else if (input.up || input.down) menu->preference=(menu->preference+(input.up ? LEVELS : 1))%(LEVELS+1);
+        else if (input.accept && menu->preference) title_adjust(menu,menu->preference);
         else if (input.accept) title_set_pitch(menu,!title_pitch(menu));
         return true;
     }

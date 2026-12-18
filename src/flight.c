@@ -42,16 +42,35 @@ Vec aim_reference(const Game *g) {
 
 Vec flight_camera_origin(const Game *g) {
     float distance=g->stage!=TUG && g->mining.ship==COURIER_SHIP ? 13.6f : 136.f;
-    return add(sub(g->position,scale(g->chase_forward,distance)),scale(g->attitude.up,distance*.25f));
+    float tow=g->stage==TUG ? g->tow_camera_blend : 0;
+    // The tug is 36 m long, and the 86 m barge rides 62 m behind it.
+    // Stay within one tug length of the normal view and lift above both hulls.
+    Vec chase=tow>0 ? unit(add(scale(g->chase_forward,1-tow),scale(g->attitude.forward,tow)))
+                    : g->chase_forward;
+    Vec origin=sub(g->position,scale(chase,distance+30*tow));
+    return add(origin,scale(g->attitude.up,distance*.25f+66*tow));
+}
+
+Attitude flight_camera_attitude(const Game *g) {
+    float tow=g->stage==TUG ? g->tow_camera_blend : 0;
+    if (tow==0) return g->attitude;
+    Vec forward=unit(sub(g->attitude.forward,scale(g->attitude.up,.325f*tow)));
+    Vec right=g->attitude.right;
+    return (Attitude){forward,right,cross(forward,right)};
+}
+
+float flight_camera_aim_y(const Game *g) {
+    return FLIGHT_AIM_Y+(g->stage==TUG ? 30*g->tow_camera_blend : 0);
 }
 
 bool flight_target_visible(const Game *g,Vec position) {
     Vec relative=sub(position,flight_camera_origin(g));
-    float depth=dot(relative,g->attitude.forward);
+    Attitude view=flight_camera_attitude(g);
+    float depth=dot(relative,view.forward);
     if (depth<=0) return false;
     float magnification=FLIGHT_FOCAL/fmaxf(depth,15);
-    int x=FLIGHT_AIM_X+(int)clamp(dot(relative,g->attitude.right)*magnification,-8000,8000);
-    int y=FLIGHT_AIM_Y-(int)clamp(dot(relative,g->attitude.up)*magnification,-8000,8000);
+    int x=FLIGHT_AIM_X+(int)clamp(dot(relative,view.right)*magnification,-8000,8000);
+    int y=(int)flight_camera_aim_y(g)-(int)clamp(dot(relative,view.up)*magnification,-8000,8000);
     bool behind_map=g->local_map && x>=FLIGHT_LOCAL_MAP_X && y>=FLIGHT_LOCAL_MAP_Y &&
                     x<FLIGHT_LOCAL_MAP_X+FLIGHT_LOCAL_MAP_SIZE && y<FLIGHT_LOCAL_MAP_Y+FLIGHT_LOCAL_MAP_SIZE;
     return !behind_map && x>=82 && x<=878 && y>=120 && y<=385;
@@ -235,11 +254,12 @@ void flight_maneuver(Game *g, Input in, float dt) {
     bool available=vector_contact(g,&contact);
     bool guided=vector_mode(g,in,&contact,available,dt);
     bool towing=g->stage==TUG && g->tug_lesson>=TUG_DEPART && g->tug_lesson<=TUG_DOCK_APPROACH;
-    const float assist_acceleration=towing ? 22 : 115;
+    bool freight_cruise=chapter_freight_tow(g) && g->tug_lesson==TUG_GATE_ENTRY;
+    const float assist_acceleration=towing ? (freight_cruise && (g->cruising || g->speed>62) ? 75 : 22) : 115;
     if (guided && clear_plover_approach(g,&contact,assist_acceleration)) cancel_cruise(g);
     const float maximum=towing ? 61.5f : g->mining.ship!=COURIER_SHIP ?
                         mining_hulls[g->mining.ship].speed : items[g->loadout[DRIVE]].power;
-    const float cruise_speed=(1000.0f/1.5f)*maximum/items[STOCK_DRIVE].power;
+    const float cruise_speed=(1000.0f/1.5f)*(freight_cruise ? 1 : maximum/items[STOCK_DRIVE].power);
     const float assist_limit=g->cruising ? cruise_speed : maximum*.85f;
     Vec automatic=guided ? vector_velocity(g->position,&contact,assist_limit) : vec(0,0,0);
     steering(g,in,guided ? &automatic : NULL,dt);
@@ -247,10 +267,6 @@ void flight_maneuver(Game *g, Input in, float dt) {
 
     bool boost=ship_boost(&g->energy,in.faster,!in.brake && !in.reverse,dt);
     g->boosting=boost && !guided;
-    if (boost && !g->first_boost_fired) {
-        g->first_boost_fired=true;
-        g->engine_cue=ENGINE_BOOST;
-    }
 
     float demand=maximum*g->throttle;
     if (g->cruising) demand=cruise_speed;

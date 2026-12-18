@@ -59,7 +59,8 @@ DockTarget dock_cursor_step(DockCursor *cursor,float x,float y,int dx,int dy,
          hover->action==DOCK_CARGO || hover->action==DOCK_CARGO_ACTION ||
          hover->action==DOCK_LAUNCH_PAGE || hover->action==DOCK_CONTRACT_MAP ||
          hover->action==DOCK_TRADER_SLOT || hover->action==DOCK_BOUNTY ||
-         hover->action==DOCK_MINING_ROW || hover->action==DOCK_MISSION || hover->action==DOCK_MAP_SITE ||
+         hover->action==DOCK_MINING_ROW || hover->action==DOCK_TOW_ROW || hover->action==DOCK_TOW_BOARD ||
+         hover->action==DOCK_MISSION || hover->action==DOCK_MAP_SITE ||
          hover->action==DOCK_MAP_ZOOM || hover->action==DOCK_TRAVEL_REVIEW || hover->action==DOCK_MAP_PIN)) {
         cursor->armed=false;
         cursor->frames=0;

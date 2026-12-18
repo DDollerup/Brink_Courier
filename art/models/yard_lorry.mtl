@@ -1,0 +1,27 @@
+# SolidCraft material library
+newmtl Keel
+Kd 0.267 0.345 0.408
+newmtl Forward_cab
+Kd 0.416 0.545 0.580
+newmtl Cab_glazing
+Kd 0.545 0.835 0.827
+newmtl Rear_hitch
+Kd 0.875 0.573 0.271
+newmtl Hitch_throat
+Kd 0.192 0.235 0.267
+newmtl Port_drive_case
+Kd 0.192 0.235 0.267
+newmtl Port_thruster
+Kd 0.514 0.839 0.827
+newmtl Port_guard
+Kd 0.875 0.573 0.271
+newmtl Port_coupling_light
+Kd 0.937 0.765 0.455
+newmtl Starboard_drive_case
+Kd 0.192 0.235 0.267
+newmtl Starboard_thruster
+Kd 0.514 0.839 0.827
+newmtl Starboard_guard
+Kd 0.875 0.573 0.271
+newmtl Starboard_coupling_light
+Kd 0.937 0.765 0.455

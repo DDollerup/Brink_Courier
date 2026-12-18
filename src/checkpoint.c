@@ -168,8 +168,8 @@ static bool load_record(const char *path, Record words) {
         memset(words+count-1,0,(RECORD_WORDS-count+1)*sizeof(*words));
     unsigned chapter=p[CHAPTER_CHECKPOINT_FIELDS];
     bool fleet_progress=p[0]==FREE_FLIGHT || chapter==CHAPTER_CHECK_RIDE;
-    if (chapter>CHAPTER_CHECK_RIDE ||
-        (chapter && chapter<CHAPTER_CHECK_RIDE && p[0]!=FREE_FLIGHT) ||
+    if (chapter>CHAPTER_PLATES_DELIVERED ||
+        (chapter && chapter!=CHAPTER_CHECK_RIDE && p[0]!=FREE_FLIGHT) ||
         (chapter==CHAPTER_CHECK_RIDE && p[0]!=OUTFIT && p[0]!=FILED))
         return false;
     const uint32_t *route=p+ROUTE_CHECKPOINT_FIELDS;

@@ -69,15 +69,37 @@ static void check_visible_targets_and_impacts(void) {
 
     g=airborne();
     g.position=vec(1000,0,1000);
+    g.shield=0;
+    g.shield_offline=5;
     for (unsigned i=0;i<2;i++) {
         g.bolts[i]=(Bolt){.position=add(g.position,vec(i ? .8f : -.8f,.35f,10)),.direction={0,0,-1},
-                         .remaining=10,.speed=600,.hostile=true};
+                         .remaining=10,.speed=600,.damage=1,.hostile=true};
     }
     frames(&g,(Input){0},1);
     CHECK(g.impact_flashes[0].remaining>0 && g.impact_flashes[1].remaining>0);
     CHECK(g.impact_flashes[0].position.x<g.impact_flashes[1].position.x);
+    CHECK(g.shield_ripple.remaining==0);
     frames(&g,(Input){0},8);
     CHECK(!g.impact_flashes[0].remaining && !g.impact_flashes[1].remaining);
+
+    g.shield=8;
+    g.bolts[0]=(Bolt){.position=add(g.position,vec(.8f,.35f,10)),.direction={0,0,-1},
+                     .remaining=10,.speed=600,.damage=1,.hostile=true};
+    frames(&g,(Input){0},1);
+    CHECK(g.shield<8 && g.shield_ripple.remaining==SHIELD_RIPPLE_SECONDS);
+    CHECK(g.shield_ripple.local_hit.x>0 && g.shield_ripple.local_hit.z>0);
+    CHECK(g.impact_flashes[0].remaining==0);
+    frames(&g,(Input){0},4);
+    CHECK(g.shield_ripple.remaining>0 && g.shield_ripple.remaining<SHIELD_RIPPLE_SECONDS);
+    g.shield=.5f;
+    float hull=g.hull;
+    g.bolts[0]=(Bolt){.position=add(g.position,vec(-.8f,.35f,10)),.direction={0,0,-1},
+                     .remaining=10,.speed=600,.damage=1,.hostile=true};
+    frames(&g,(Input){0},1);
+    CHECK(g.shield==0 && g.hull<hull && g.impact_flashes[0].remaining>0);
+    CHECK(g.shield_ripple.remaining==SHIELD_RIPPLE_SECONDS && g.shield_ripple.local_hit.x<0);
+    frames(&g,(Input){0},24);
+    CHECK(g.shield_ripple.remaining==0);
 }
 
 static float turn_against_sight(float pitch) {

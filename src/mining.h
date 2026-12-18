@@ -22,7 +22,7 @@ const QuarryRock *cargo_material(unsigned item);
 unsigned cargo_material_count(const Game *g,MiningShip ship,unsigned item);
 unsigned mining_listing_rock(unsigned row);
 unsigned mining_contract_ore(const Game *g);
-bool chapter_fit_plate(Game *g);
+bool chapter_take_plates(Game *g);
 unsigned mining_vein_ore(const Game *g,unsigned rock,unsigned vein);
 unsigned refinery_limit(const Game *g,unsigned recipe);
 bool refinery_process(Game *g,unsigned recipe,unsigned batches);

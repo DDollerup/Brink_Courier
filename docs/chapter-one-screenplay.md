@@ -1,6 +1,6 @@
 # First Light at Breakwater
 
-Chapter 1 screenplay and story treatment for *Brink Courier*. The chapter opens in flight on Vale’s last tug job. After Vale hands the cargo barge to the dock crew, she picks up an assigned repair cell and starts the Cutter at the Launch Pad before the check ride briefing. The pilot hears the radio exchanges during the outbound and return legs and keeps control of the Cutter while they play.
+Chapter 1 screenplay and story treatment for *Brink Courier*. The standalone opening comic follows Vale from her childhood at Breakwater to her last shift. Play begins in flight on her final tug job. After Vale hands the cargo barge to the dock crew, she picks up an assigned repair cell and starts the Cutter at the Launch Pad before the check ride briefing. The pilot hears the radio exchanges during the outbound and return legs and keeps control of the Cutter while they play.
 
 ## The opening
 
@@ -35,6 +35,176 @@ The recording identifies a scan at Oxbow yesterday and matches the pallet number
 Vale already has the payout and the endorsement. Tamsin offers a chance to walk away with the ordinary job done. Vale volunteers to carry the witness copy, which is the first commitment beyond earning a living. Chapter 1 answers why this pilot is involved. Chapter 2 can ask what happened at Oxbow and who benefits from keeping the closure on the books.
 
 ## Cutscenes
+
+### Opening comic · Brink Courier
+
+[Watch the opening movie](media/Brink-Courier.mp4) · 2 minutes 52 seconds · Standalone motion comic
+
+Speech appears in balloons. The instrumental score moves from *First Light* through *Quiet Orbit* into *Outbound — Horizon*. Tamsin’s radio call begins in the game after the picture fades to black.
+
+**00:00 · INT. BREAKWATER — FAMILY QUARTERS**
+
+A little girl stands on a stool at the window, one hand against the glass. Two blue trails climb away from the planet. Her breakfast is going cold.
+
+**VALE**\
+How long does it take to get there?
+
+Mum looks up from her bowl.
+
+**MUM**\
+Depends where you’re going.
+
+**VALE**\
+Wherever *they’re* going.
+
+**MUM**\
+You haven’t finished your breakfast.
+
+Vale settles into a cardboard cockpit. She has a tin can for a radio and bottle caps for switches. On a scrap of paper she draws a girl beside an orange ship with two blue trails.
+
+**VALE**\
+I could take it with me.
+
+At the other end of the string, her best friend Nell holds a folded blue paper bird.
+
+**VALE**\
+Breakwater to Nell. Can you hear me?
+
+**NELL**\
+The whole *dock* can hear you.
+
+**00:27 · INT. BREAKWATER — DEPARTURES**
+
+Nell’s family is moving away. Bags and passengers file past the girls. Nell presses the paper bird into Vale’s hand.
+
+**VALE**\
+Will you write when you get there?
+
+**NELL**\
+Every week.
+
+**NELL**\
+You have to write back, though.
+
+Nell waves from a shuttle window. Vale holds the bird against her chest.
+
+**VALE**\
+I will.
+
+**00:41 · INT. FAMILY QUARTERS — OVER THE YEARS**
+
+At the window, Vale unfolds a drawing of two girls. A stack of blue letters grows beside the bird.
+
+**CAPTION**\
+Every week.
+
+The edges fray. Someone ties the bundle with string.
+
+**CAPTION**\
+Then birthdays.
+
+**00:49 · INSERT — RETURNED LETTER**
+
+*Nell · 14 East Row, Larch Dock*
+
+A red stamp cuts across the envelope. **UNDELIVERABLE**.
+
+At the kitchen table, an older Vale turns the letter over. Mum rests her chin on her hand.
+
+**VALE**\
+I put the right address on it.
+
+**MUM**\
+I know you did.
+
+**VALE**\
+Can I take it there myself?
+
+**01:03 · BREAKWATER — SILENT MONTAGE**
+
+Dawn. Vale has fallen asleep on a tug manual. On her first morning in the yard, she grips a toolbox with both hands. A tow rolls past.
+
+Years later she takes a tug through the night shift. At the end of the shift a coin drops into a jar beside a half-eaten sandwich and the faded blue bird.
+
+Across a chain-link fence, a small Kestrel Cutter sits under a work light.
+
+**CAPTION**\
+Breakwater / Impound yard
+
+**01:24 · INT. IMPOUND YARD / DISPATCH**
+
+Oil drips into a tin. Between shifts Vale works on the Cutter, then catches an hour on a bench.
+
+At dispatch, Tamsin Rye looks up from the board. Vale leans against the desk with a mug.
+
+**TAMSIN**\
+You know the port engine leaks.
+
+**VALE**\
+Fixed it Tuesday.
+
+Tamsin holds the key just above Vale’s open palm.
+
+**TAMSIN**\
+The landing gear?
+
+**VALE**\
+Wednesday.
+
+**TAMSIN**\
+What did you do Thursday?
+
+**VALE**\
+*Slept.*
+
+Tamsin laughs and lets the key go.
+
+**TAMSIN**\
+Dock 3. Try to get some sleep tonight, too.
+
+**01:51 · INT. DOCK 3**
+
+Vale stands under the Cutter. Her last tug cheque has cleared the impound fee. She still owes a payment on the ship.
+
+In the cockpit, Mum tapes a creased drawing to the dash. An orange ship. Two blue trails.
+
+**VALE**\
+You still had that?
+
+**MUM**\
+It was on the fridge for seventeen years.
+
+Vale looks down at the little figure beside the ship.
+
+**VALE**\
+You said you’d thrown it out.
+
+**MUM**\
+You said you’d clean your room.
+
+**02:14 · INT. CUTTER**
+
+Their foreheads touch as they laugh. Mum straightens Vale’s collar.
+
+**MUM**\
+Let me know when you get there.
+
+**VALE**\
+I will.
+
+**02:22 · INSERT — THE DASH**
+
+The old striped envelope is tucked behind the blue paper bird.
+
+**02:27 · INT. DOCK TUG — LAST SHIFT**
+
+Vale watches the traffic through scratched glass. For a moment she is the girl on the stool again. In her mind the Cutter climbs clear of Breakwater, leaving two blue trails.
+
+*BRINK COURIER*
+
+Close on Vale’s closed eyes. Dock lights slide across the glass. Fade to black.
+
+---
 
 ### Prologue. Last Shift and Dock 3
 
@@ -105,7 +275,7 @@ Log the relays and hit the training drone. Pass, and you can take courier jobs.
 **TAMSIN (RADIO)**\
 See the buoy off the pier? Start there.
 
-**Handoff** · The chase camera returns. The pier buoy is the first objective. The first boost brings back the drive sound from startup. Vale says, “Come on. I know what you can do.”
+**Handoff** · The chase camera returns. The pier buoy is the first objective. Vale says, “Come on. I know what you can do.”
 
 Breakwater also has a Cruise Gate marked **Jump Approach**. If the player takes it in the Cutter, Tamsin points out a courier heading through the Jump Gate. The return entrance is marked **Breakwater**, and the check ride resumes where Vale left it. Vale’s first jump belongs to a later courier job.
 
